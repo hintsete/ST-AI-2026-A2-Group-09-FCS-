@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fcs"
+version = "0.1.0"
+description = "Federated client-scheduling research baselines"
+requires-python = ">=3.10"
+dependencies = [
+  "datasets>=2.19,<5",
+  "numpy>=1.24,<3",
+  "Pillow>=9.0",
+  "PyYAML>=6.0",
+  "torch>=2.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

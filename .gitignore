@@ -1,0 +1,38 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+
+/README.md
+/docs/
+
+# Local data and generated artifacts
+data/*
+!data/.gitkeep
+outputs/
+checkpoints/
+experiments/
+results/*
+!results/.gitkeep
+*.pt
+*.pth
+*.ckpt
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+
