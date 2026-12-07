@@ -1,0 +1,32 @@
+{
+  "downloaded_at_utc": "2026-12-05T21:45:00Z",
+  "license_note": "The pinned FLHetBench repository tree has no LICENSE file; keep these artifacts local and do not redistribute without resolving upstream terms.",
+  "repository": "https://github.com/Carkham/FLHetBench",
+  "revision": "633c07138b0cfb1dc2e65c5c8462993a5a7bfb14",
+  "artifacts": {
+    "cached_timers.json": {
+      "bytes": 881628,
+      "git_blob": "88134a1f50200c0cd191b92638a9776257c265d7",
+      "sha256": "a4b0f08431e07174abfc86ce01d07904877880fa069a7deae52ae9b13141ef98",
+      "url": "https://raw.githubusercontent.com/Carkham/FLHetBench/633c07138b0cfb1dc2e65c5c8462993a5a7bfb14/data/cached_timers.json"
+    },
+    "mobiperf_tcp_down_2018.json": {
+      "bytes": 36641182,
+      "git_blob": "343f7713b46d5c4194847e042f3dde05e5dd9390",
+      "sha256": "1d5132ea598a6b8e390babae6fa4bb8bb76496af36c0ac40b4d06522bad1f5b5",
+      "url": "https://raw.githubusercontent.com/Carkham/FLHetBench/633c07138b0cfb1dc2e65c5c8462993a5a7bfb14/data/mobiperf_tcp_down_2018.json"
+    },
+    "mobiperf_tcp_up_2018.json": {
+      "bytes": 32437581,
+      "git_blob": "b8d36517568d63fc77c5462e729ec68646a4db58",
+      "sha256": "b4a3b685a598a9b3c81c4079eab9f47381b56eb18a830b49a76b77c1a8e36ef1",
+      "url": "https://raw.githubusercontent.com/Carkham/FLHetBench/633c07138b0cfb1dc2e65c5c8462993a5a7bfb14/data/mobiperf_tcp_up_2018.json"
+    },
+    "training_latency.json": {
+      "bytes": 113200,
+      "git_blob": "504b2269d1ea84fe5459146703a8f9e4902783a6",
+      "sha256": "b3a0b0c095edfa8f5fab354015b29c4da7b5513f42cf4b77dac8663cb3273f52",
+      "url": "https://raw.githubusercontent.com/Carkham/FLHetBench/633c07138b0cfb1dc2e65c5c8462993a5a7bfb14/data/training_latency.json"
+    }
+  }
+}
