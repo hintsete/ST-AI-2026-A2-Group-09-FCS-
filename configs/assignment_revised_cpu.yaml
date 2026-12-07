@@ -1,0 +1,12 @@
+# Pilot choices. Freeze the shared recipe before reporting a fresh comparison.
+learning_rate: 0.10
+clients_per_round: 3
+upload_window_seconds: 1.5
+rounds: 48
+target_accuracy: 0.10
+target_sustain_rounds: 3
+capacity_share: 0.75
+learning_weight: 0.10
+duration_weight: 0.02
+loss_decay_rounds: 12
+exact_group_limit: 160
