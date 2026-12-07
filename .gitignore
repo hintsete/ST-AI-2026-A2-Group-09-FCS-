@@ -1,38 +1,36 @@
-# Python and local environments
 __pycache__/
 *.py[cod]
-*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.egg-info/
 .venv/
 venv/
 
-
-/README.md
-/docs/
-
-# Local data and generated artifacts
-data/*
-!data/.gitkeep
-outputs/
-checkpoints/
-experiments/
-results/*
-!results/.gitkeep
+# Downloaded sources and new runs
+/data/raw/
+/data/environment/raw/
+# Only completed benchmark snapshots are tracked under outputs.
+!/outputs/
+/outputs/*
+!/outputs/femnist/
+!/outputs/femnist-stress/
+!/outputs/shakespeare/
+/outputs/*/[0-9]*-*/
+/results/
 *.pt
 *.pth
 *.ckpt
 
-# Credentials and local configuration
+# Local manuscript, draft sources, and paper build files
+/experiment/paper/
+/paper/
+
 .env
 .env.*
 !.env.example
 *.pem
 *.key
-
-# Editors and operating systems
 .idea/
 .vscode/
 .DS_Store
-

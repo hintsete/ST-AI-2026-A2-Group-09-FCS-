@@ -1,0 +1,12 @@
+# Shares the FEMNIST scheduling settings. The convergence endpoint is workload-specific.
+learning_rate: 0.10
+clients_per_round: 3
+upload_window_seconds: 1.5
+rounds: 48
+target_accuracy: 0.25
+target_sustain_rounds: 3
+capacity_share: 0.75
+learning_weight: 0.10
+duration_weight: 0.02
+loss_decay_rounds: 12
+exact_group_limit: 160
