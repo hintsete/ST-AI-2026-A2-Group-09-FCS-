@@ -1,0 +1,1291 @@
+{
+  "client_ids": [
+    "ALLS_WELL_THAT_ENDS_WELL_FIRST_LORD",
+    "AS_YOU_LIKE_IT_ADAM",
+    "A_MIDSUMMER_NIGHT_S_DREAM_HELENA",
+    "KING_HENRY_THE_EIGHTH_MAN",
+    "KING_HENRY_THE_EIGHTH_SUFFOLK",
+    "KING_JOHN_BLANCH",
+    "KING_JOHN_CONSTANCE",
+    "KING_JOHN_PANDULPH",
+    "KING_JOHN_PEMBROKE",
+    "KING_RICHARD_III_CATESBY",
+    "KING_RICHARD_THE_SECOND_NORTHUMBERLAND",
+    "LOVE_S_LABOUR_S_LOST_HOLOFERNES",
+    "LOVE_S_LABOUR_S_LOST_LONGAVILLE",
+    "LOVE_S_LABOUR_S_LOST_MARIA",
+    "MEASURE_FOR_MEASURE_MARIANA",
+    "SECOND_PART_OF_KING_HENRY_IV_ARCHBISHOP",
+    "SECOND_PART_OF_KING_HENRY_IV_DAVY",
+    "SECOND_PART_OF_KING_HENRY_IV_KING",
+    "SECOND_PART_OF_KING_HENRY_IV_PAGE",
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_BASSET",
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_MESSENGER",
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_PLANTAGENET",
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_SHEPHERD",
+    "THE_FIRST_PART_OF_KING_HENRY_THE_FOURTH_POINS",
+    "THE_HISTORY_OF_TROILUS_AND_CRESSIDA_AJAX",
+    "THE_HISTORY_OF_TROILUS_AND_CRESSIDA_ULYSSES",
+    "THE_LIFE_OF_KING_HENRY_THE_FIFTH_FRENCH_KING",
+    "THE_LIFE_OF_TIMON_OF_ATHENS_FIRST_STRANGER",
+    "THE_LIFE_OF_TIMON_OF_ATHENS_OLD_ATHENIAN",
+    "THE_MERCHANT_OF_VENICE_ANTONIO",
+    "THE_MERCHANT_OF_VENICE_PRINCE_OF_MOROCCO",
+    "THE_MERRY_WIVES_OF_WINDSOR_EVANS",
+    "THE_MERRY_WIVES_OF_WINDSOR_FALSTAFF",
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_CADE",
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_CLIFFORD",
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_DICK",
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_MESSENGER",
+    "THE_TAMING_OF_THE_SHREW_TRANIO",
+    "THE_THIRD_PART_OF_KING_HENRY_THE_SIXTH_QUEEN_MARGARET",
+    "THE_TRAGEDY_OF_ANTONY_AND_CLEOPATRA_ANTONY",
+    "THE_TRAGEDY_OF_CORIOLANUS_VALERIA",
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_LUCILIUS",
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_MARULLUS",
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_MESSALA",
+    "THE_TRAGEDY_OF_MACBETH_PORTER",
+    "THE_TRAGEDY_OF_ROMEO_AND_JULIET_CAP",
+    "THE_TRAGEDY_OF_TITUS_ANDRONICUS_MARCUS",
+    "THE_TRAGEDY_OF_TITUS_ANDRONICUS_MARTIUS",
+    "THE_WINTER_S_TALE_TIME",
+    "TWELFTH_NIGHT__OR__WHAT_YOU_WILL_MALVOLIO"
+  ],
+  "cohort_seed": 20261207,
+  "context_length": 80,
+  "dataset_revision": "ebff01653848dd49e292f18e7f9ffbb21dd49b00",
+  "dataset_source": "https://huggingface.co/datasets/flwrlabs/shakespeare",
+  "eligible_source_clients": 630,
+  "format_version": 1,
+  "minimum_source_rows": 900,
+  "per_client": {
+    "ALLS_WELL_THAT_ENDS_WELL_FIRST_LORD": {
+      "source_rows": 3730,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 3250,
+          "last_source_row": 3729,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2610,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2691,
+          "last_source_row": 3169,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "AS_YOU_LIKE_IT_ADAM": {
+      "source_rows": 2604,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2293,
+          "last_source_row": 2603,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1821,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1902,
+          "last_source_row": 2212,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "A_MIDSUMMER_NIGHT_S_DREAM_HELENA": {
+      "source_rows": 9395,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 8065,
+          "last_source_row": 9394,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 6575,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 6656,
+          "last_source_row": 7984,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_HENRY_THE_EIGHTH_MAN": {
+      "source_rows": 1750,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1567,
+          "last_source_row": 1749,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1224,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1305,
+          "last_source_row": 1486,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_HENRY_THE_EIGHTH_SUFFOLK": {
+      "source_rows": 3334,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2913,
+          "last_source_row": 3333,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2332,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2413,
+          "last_source_row": 2832,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_JOHN_BLANCH": {
+      "source_rows": 1640,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1474,
+          "last_source_row": 1639,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1147,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1228,
+          "last_source_row": 1393,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_JOHN_CONSTANCE": {
+      "source_rows": 11168,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 9572,
+          "last_source_row": 11167,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 7816,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 7897,
+          "last_source_row": 9491,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_JOHN_PANDULPH": {
+      "source_rows": 6777,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 5840,
+          "last_source_row": 6776,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 4742,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 4823,
+          "last_source_row": 5759,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_JOHN_PEMBROKE": {
+      "source_rows": 3271,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2860,
+          "last_source_row": 3270,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2288,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2369,
+          "last_source_row": 2779,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_RICHARD_III_CATESBY": {
+      "source_rows": 2257,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1998,
+          "last_source_row": 2256,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1578,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1659,
+          "last_source_row": 1917,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "KING_RICHARD_THE_SECOND_NORTHUMBERLAND": {
+      "source_rows": 5976,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 5159,
+          "last_source_row": 5975,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 4182,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 4263,
+          "last_source_row": 5078,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "LOVE_S_LABOUR_S_LOST_HOLOFERNES": {
+      "source_rows": 7409,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 6377,
+          "last_source_row": 7408,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 5185,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 5266,
+          "last_source_row": 6296,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "LOVE_S_LABOUR_S_LOST_LONGAVILLE": {
+      "source_rows": 2829,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2484,
+          "last_source_row": 2828,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1979,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2060,
+          "last_source_row": 2403,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "LOVE_S_LABOUR_S_LOST_MARIA": {
+      "source_rows": 1479,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1337,
+          "last_source_row": 1478,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1034,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1115,
+          "last_source_row": 1256,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "MEASURE_FOR_MEASURE_MARIANA": {
+      "source_rows": 2423,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2139,
+          "last_source_row": 2422,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1695,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1776,
+          "last_source_row": 2058,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "SECOND_PART_OF_KING_HENRY_IV_ARCHBISHOP": {
+      "source_rows": 6002,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 5181,
+          "last_source_row": 6001,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 4200,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 4281,
+          "last_source_row": 5100,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "SECOND_PART_OF_KING_HENRY_IV_DAVY": {
+      "source_rows": 1505,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1359,
+          "last_source_row": 1504,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1052,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1133,
+          "last_source_row": 1278,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "SECOND_PART_OF_KING_HENRY_IV_KING": {
+      "source_rows": 16588,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 14179,
+          "last_source_row": 16587,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 11610,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 11691,
+          "last_source_row": 14098,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "SECOND_PART_OF_KING_HENRY_IV_PAGE": {
+      "source_rows": 1146,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1054,
+          "last_source_row": 1145,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 801,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 882,
+          "last_source_row": 973,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_BASSET": {
+      "source_rows": 945,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 883,
+          "last_source_row": 944,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 660,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 741,
+          "last_source_row": 802,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_MESSENGER": {
+      "source_rows": 1742,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1560,
+          "last_source_row": 1741,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1218,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1299,
+          "last_source_row": 1479,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_PLANTAGENET": {
+      "source_rows": 3810,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 3318,
+          "last_source_row": 3809,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2666,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2747,
+          "last_source_row": 3237,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_FIRST_PART_OF_HENRY_THE_SIXTH_SHEPHERD": {
+      "source_rows": 951,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 888,
+          "last_source_row": 950,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 664,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 745,
+          "last_source_row": 807,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_FIRST_PART_OF_KING_HENRY_THE_FOURTH_POINS": {
+      "source_rows": 4686,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 4063,
+          "last_source_row": 4685,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 3279,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 3360,
+          "last_source_row": 3982,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_HISTORY_OF_TROILUS_AND_CRESSIDA_AJAX": {
+      "source_rows": 2872,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2521,
+          "last_source_row": 2871,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2009,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2090,
+          "last_source_row": 2440,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_HISTORY_OF_TROILUS_AND_CRESSIDA_ULYSSES": {
+      "source_rows": 19673,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 16802,
+          "last_source_row": 19672,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 13770,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 13851,
+          "last_source_row": 16721,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_LIFE_OF_KING_HENRY_THE_FIFTH_FRENCH_KING": {
+      "source_rows": 3966,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 3451,
+          "last_source_row": 3965,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2775,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 2856,
+          "last_source_row": 3370,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_LIFE_OF_TIMON_OF_ATHENS_FIRST_STRANGER": {
+      "source_rows": 1141,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1049,
+          "last_source_row": 1140,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 797,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 878,
+          "last_source_row": 968,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_LIFE_OF_TIMON_OF_ATHENS_OLD_ATHENIAN": {
+      "source_rows": 996,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 926,
+          "last_source_row": 995,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 696,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 777,
+          "last_source_row": 845,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_MERCHANT_OF_VENICE_ANTONIO": {
+      "source_rows": 7338,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 6317,
+          "last_source_row": 7337,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 5135,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 5216,
+          "last_source_row": 6236,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_MERCHANT_OF_VENICE_PRINCE_OF_MOROCCO": {
+      "source_rows": 4230,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 3675,
+          "last_source_row": 4229,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 2960,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 3041,
+          "last_source_row": 3594,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_MERRY_WIVES_OF_WINDSOR_EVANS": {
+      "source_rows": 9731,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 8351,
+          "last_source_row": 9730,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 6810,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 6891,
+          "last_source_row": 8270,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_MERRY_WIVES_OF_WINDSOR_FALSTAFF": {
+      "source_rows": 19799,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 16909,
+          "last_source_row": 19798,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 13858,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 13939,
+          "last_source_row": 16828,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_CADE": {
+      "source_rows": 11389,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 9760,
+          "last_source_row": 11388,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 7971,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 8052,
+          "last_source_row": 9679,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_CLIFFORD": {
+      "source_rows": 2371,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 2095,
+          "last_source_row": 2370,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1658,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1739,
+          "last_source_row": 2014,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_DICK": {
+      "source_rows": 1269,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1158,
+          "last_source_row": 1268,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 887,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 968,
+          "last_source_row": 1077,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_SECOND_PART_OF_KING_HENRY_THE_SIXTH_MESSENGER": {
+      "source_rows": 1059,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 980,
+          "last_source_row": 1058,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 740,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 821,
+          "last_source_row": 899,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TAMING_OF_THE_SHREW_TRANIO": {
+      "source_rows": 12139,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 10398,
+          "last_source_row": 12138,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 8496,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 8577,
+          "last_source_row": 10317,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_THIRD_PART_OF_KING_HENRY_THE_SIXTH_QUEEN_MARGARET": {
+      "source_rows": 12363,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 10588,
+          "last_source_row": 12362,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 8653,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 8734,
+          "last_source_row": 10507,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_ANTONY_AND_CLEOPATRA_ANTONY": {
+      "source_rows": 33521,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 28572,
+          "last_source_row": 33520,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 23463,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 23544,
+          "last_source_row": 28491,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_CORIOLANUS_VALERIA": {
+      "source_rows": 1738,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1557,
+          "last_source_row": 1737,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1215,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1296,
+          "last_source_row": 1476,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_LUCILIUS": {
+      "source_rows": 981,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 913,
+          "last_source_row": 980,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 685,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 766,
+          "last_source_row": 832,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_MARULLUS": {
+      "source_rows": 1214,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1111,
+          "last_source_row": 1213,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 848,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 929,
+          "last_source_row": 1030,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_JULIUS_CAESAR_MESSALA": {
+      "source_rows": 1324,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1205,
+          "last_source_row": 1323,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 925,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1006,
+          "last_source_row": 1124,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_MACBETH_PORTER": {
+      "source_rows": 1743,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1561,
+          "last_source_row": 1742,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 1219,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 1300,
+          "last_source_row": 1480,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_ROMEO_AND_JULIET_CAP": {
+      "source_rows": 11896,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 10191,
+          "last_source_row": 11895,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 8326,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 8407,
+          "last_source_row": 10110,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_TITUS_ANDRONICUS_MARCUS": {
+      "source_rows": 13921,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 11912,
+          "last_source_row": 13920,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 9743,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 9824,
+          "last_source_row": 11831,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_TRAGEDY_OF_TITUS_ANDRONICUS_MARTIUS": {
+      "source_rows": 1258,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1149,
+          "last_source_row": 1257,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 879,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 960,
+          "last_source_row": 1068,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "THE_WINTER_S_TALE_TIME": {
+      "source_rows": 1304,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 1188,
+          "last_source_row": 1303,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 911,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 992,
+          "last_source_row": 1107,
+          "unknown_targets": 0
+        }
+      }
+    },
+    "TWELFTH_NIGHT__OR__WHAT_YOU_WILL_MALVOLIO": {
+      "source_rows": 11592,
+      "splits": {
+        "test": {
+          "examples": 48,
+          "first_source_row": 9933,
+          "last_source_row": 11591,
+          "unknown_targets": 0
+        },
+        "train": {
+          "examples": 240,
+          "first_source_row": 0,
+          "last_source_row": 8113,
+          "unknown_targets": 0
+        },
+        "validation": {
+          "examples": 36,
+          "first_source_row": 8194,
+          "last_source_row": 9852,
+          "unknown_targets": 0
+        }
+      }
+    }
+  },
+  "prepared_data_sha256": "04f32d11b66118d195985bfc44f016e84880f4916cb7cac6fdaa4d30cf5a3224",
+  "source_sha256": {
+    "0000.parquet": "9021effd3549bf59b2740b65d178dd278355ba6f546af11756b665c431be5d70",
+    "0001.parquet": "00a2480f43f27580731581f40210f70f543ce191a359af62f87952de01c991e4"
+  },
+  "split_caps": {
+    "test": 48,
+    "train": 240,
+    "validation": 36
+  },
+  "vocabulary": [
+    null,
+    " ",
+    "!",
+    "'",
+    "(",
+    ")",
+    ",",
+    "-",
+    ".",
+    "5",
+    ":",
+    ";",
+    "?",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "[",
+    "]",
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k",
+    "l",
+    "m",
+    "n",
+    "o",
+    "p",
+    "q",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z"
+  ]
+}
