@@ -1,53 +1,94 @@
-# Capacity-aware federated client scheduling
+# Capacity-Aware Federated Client Scheduling via Genetic Archive Search
 
-This project benchmarks federated client scheduling on FEMNIST and Shakespeare. The seven schedulers share the same FedAvg implementation and replay resource rules. The comparison measures learning, elapsed convergence time, accepted participation, and the GA's fitness on exact pricing instances.
+CAGAS schedules federated clients under limited computation, upload capacity, and uncertain participation. It distinguishes invitations from accepted updates, combining gradient coverage with accepted-service queues and genetic archive search. We evaluate nine methods on prepared 50-client FEMNIST and Shakespeare cohorts.
 
-| Path | Contents |
-| --- | --- |
-| configs/ | Shared CPU benchmark settings, workload profiles, and replay provenance |
-| data/ | Prepared FEMNIST and Shakespeare cohorts, plus the processed FLHetBench replay |
-| outputs/ | Completed benchmark snapshots and Matplotlib figures |
-| src/fcs/ | Data loaders, local training, round execution, schedulers, and reporting |
-| tests/ | Tests for the retained workloads and scheduling code |
+## Group 09
 
-## Install and run
+| Name                | Student ID  | Contribution                                                |
+|---------------------|-------------|-------------------------------------------------------------|
+| Hintsete Hilawe     | UGR/6054/15 | Scheduling, genetic search, and accepted-service accounting |
+| Mahider Nardos      | UGR/4445/15 | Experiment integration, local training, and reproduction    |
+| Mekdelawit Andualem | UGR/0663/15 | Data preparation, partitions, and split checks              |
+| Mekdelawit Gebre    | UGR/1386/15 | Replay mapping, availability, and resource checks            |
+| Zufan Gebrehiwot    | UGR/7674/16 | Verification, paired analysis, and figures                  |
 
-Use Python 3.10–3.13. From the repository root:
+## Main Results
 
-~~~bash
-python -m venv .venv
+The completed evaluation contains **20 paired blocks × 2 partitions × 3 dropout conditions × 9 methods = 1,080 runs per dataset**, each with 48 scheduling opportunities.
+
+- **Accepted-update fairness:** CAGAS improves Jain’s index over the FedFair³ selection-only adapter in **5/6 FEMNIST** and **6/6 Shakespeare** conditions after paired Wilcoxon testing and Holm correction.
+- **Capacity Repair:** Feasible-offspring yield increases by **9.09–9.20 percentage points** on FEMNIST and **9.32–9.48 points** on Shakespeare, with adjusted statistical support in every condition.
+- **Deadline compliance:** All methods record zero modeled deadline misses and nonempty-round overruns.
+
+Benefits are condition- and baseline-specific. The study does not establish general accuracy or convergence-speed superiority. Full tables, figures, and baseline adaptation details are in the [paper evidence package](docs/paper_evidence/PAPER_EVIDENCE_INDEX.md).
+
+## Repository Layout
+
+| Path                   | Contents                                                                         |
+|------------------------|----------------------------------------------------------------------------------|
+| `configs/`             | FEMNIST, Shakespeare, and exploratory ACO evaluation settings                    |
+| `data/`                | Prepared cohorts, fixed training-only partitions, and processed resource replay |
+| `src/fcs/`             | Schedulers, training, aggregation, resource checks, and evaluation runners       |
+| `tests/`               | Correctness and integration checks                                               |
+| `docs/paper_evidence/` | Method documentation, result tables, paired statistics, and SVG figures          |
+| `outputs/`             | Generated local runs; large historical artifacts are not checked in              |
+
+## Install
+
+Use Python 3.10 or newer. From the repository root:
+
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+```
 
-fcs-benchmark
-fcs-benchmark --shakespeare data/shakespeare-50
-fcs-benchmark --stress
-~~~
+The recorded final-study environment used Python 3.10.12, PyTorch 2.0.1+cpu, NumPy 1.26.4, and PyYAML 6.0.4. Prepared data are included. These cohorts are subsets of the original datasets.
 
-These commands run the full FEMNIST replay, Shakespeare replay, and FEMNIST completion-stress comparisons. Each uses 30 paired seeds, seven policies, and 48 rounds per policy. Use the default single worker to compare host timings. Add **--smoke** for a two-seed, two-round execution check. New runs land under **outputs/runs/**. The equivalent module command is **python -m fcs.assignment_benchmark**.
+## Run
 
-The prepared data are included. The **fcs-prepare**, **fcs-prepare-shakespeare**, and **fcs-prepare-environment** commands can rebuild them from the upstream sources. The pinned FEMNIST distribution is [Flower FEMNIST](https://huggingface.co/datasets/flwrlabs/femnist/tree/df739a2b09df2b5cc1ec93107659b9a9a8566487). Shakespeare preparation expects the two Parquet shards from the [pinned Flower Shakespeare revision](https://huggingface.co/datasets/flwrlabs/shakespeare/tree/ebff01653848dd49e292f18e7f9ffbb21dd49b00/default/train) in **data/raw/shakespeare/**. For replay preparation, **configs/flhetbench_environment_sources.json** specifies the upstream files, paths, and hashes.
+First inspect the plans without training:
 
-## Completed benchmarks
+```bash
+fcs-run-femnist --config configs/femnist_evaluation.yaml --plan
+fcs-run-shakespeare --config configs/shakespeare_evaluation.yaml --plan
+```
 
-| Complete comparison | Report |
-| --- | --- |
-| FEMNIST replay | [Report](outputs/femnist/report.md) |
-| Shakespeare replay | [Report](outputs/shakespeare/report.md) |
-| FEMNIST completion stress | [Report](outputs/femnist-stress/report.md) |
+Run all nine methods for two opportunities, with test evaluation disabled:
 
-Each comparison contains its original run ID, manifests, figures, aggregate analysis, exact pricing records, and a **trials.tar.zst** archive with all 210 trial logs. To inspect the original per-round metrics, extract the relevant archive with **tar --zstd -xf**. The aggregate report can be regenerated from the archived manifest and pricing file via **fcs-benchmark --analyze** against a copy of the result folder.
+```bash
+fcs-run-femnist --config configs/femnist_evaluation.yaml --smoke
+fcs-run-shakespeare --config configs/shakespeare_evaluation.yaml --smoke
+```
 
-The figures compare validation convergence, final accuracy, scheduled wall-clock time to target, GA pricing convergence, and exact pricing gaps. Benchmark and analysis commands generate SVG and PDF figures. To regenerate them from the saved results without training, run:
+Launch the full matrices:
 
-~~~bash
-fcs-plot outputs/femnist
-fcs-plot outputs/shakespeare
-fcs-plot outputs/femnist-stress
-~~~
+```bash
+fcs-run-femnist --config configs/femnist_evaluation.yaml --execute
+fcs-run-shakespeare --config configs/shakespeare_evaluation.yaml --execute
+```
 
-Use the equivalent **python -m fcs.plotting** command when running from a Python environment. Pass **--output-dir** to save elsewhere or **--format png** for a 300 dpi image. The wall-clock figure uses scheduled replay time with modeled service and measured scheduler overhead.
+Each full command executes **1,080 runs**. Runs are sequential on CPU. Use fresh output roots for new reproductions and preserve existing evidence. To resume an interrupted matrix, repeat its command with `--resume`:
 
-~~~bash
+```bash
+fcs-run-femnist --config configs/femnist_evaluation.yaml --execute --resume
+fcs-run-shakespeare --config configs/shakespeare_evaluation.yaml --execute --resume
+```
+
+Aggregate saved local results without training:
+
+```bash
+fcs-run-femnist --config configs/femnist_evaluation.yaml \
+  --aggregate outputs/femnist-evaluation/femnist-final-50client-v1
+
+fcs-run-shakespeare --config configs/shakespeare_evaluation.yaml \
+  --aggregate outputs/shakespeare-evaluation/shakespeare-final-50client-v1
+```
+
+The equivalent module commands are `python -m fcs.femnist_evaluation` and `python -m fcs.shakespeare_evaluation`. For artifact identities and historical reproduction details, see [Reproducibility](docs/paper_evidence/REPRODUCIBILITY.md).
+
+## Tests
+
+```bash
 python -m pytest -q
-~~~
+```
