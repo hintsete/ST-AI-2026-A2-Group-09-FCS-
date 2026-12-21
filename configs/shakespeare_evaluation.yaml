@@ -1,0 +1,82 @@
+schema_version: 1
+study_id: revision-shakespeare-final-50client-v1
+development_selection_disclosed: true
+readiness_artifact: outputs/revision-shakespeare-readiness/revision-shakespeare-readiness-20261219T153551Z-d78b1e22
+prepared_dir: data/shakespeare-50
+partitions:
+  "0.1": data/partitions/shakespeare/dirichlet-alpha01-seed58101-v1
+  "0.5": data/partitions/shakespeare/dirichlet-alpha05-seed58102-v1
+environment_path: data/experiment/processed/flhetbench/environment.json
+output_root: outputs/revision-shakespeare-final-evaluation/revision-shakespeare-final-50client-v1
+smoke_output_root: outputs/revision-shakespeare-final-smoke/revision-shakespeare-final-smoke-v2
+alphas: [0.1, 0.5]
+dropout_means: [0.1, 0.3, 0.5]
+methods: [random, fedcs, oort, powd, fedfair3, row_a, row_b, row_c, row_d]
+horizon_opportunities: 48
+opportunity_period_seconds: 3600.0
+service_deadline_seconds: 5.0
+upload_window_seconds: 1.5
+scheduler_reserve_seconds: 0.740
+dispatch_allowance_seconds: 0.005
+client_count_limit: 3
+report_header_bytes: 0
+report_serialization_convention: tensor_only_header_and_container_excluded
+full_update_reference_batch_seconds: 0.0037751244963146746
+forward_report_reference_batch_seconds: 0.0010049419979623053
+probe_reference_seconds: 0.0008031729958020151
+full_update_payload_bytes: 165896
+probe_payload_bytes: 34056
+learning_rate: 0.1
+batch_size: 32
+local_epochs: 1
+server_momentum: 0.0
+request_rate: 0.1
+coverage_weight: 1.0
+estimator_p0: 0.5
+estimator_alpha: 0.2
+reference_client_id: shakespeare_revision_client_000
+max_probe_examples: 16
+ga_population_size: 24
+ga_generations: 20
+ga_tournament_size: 3
+ga_crossover_probability: 0.9
+ga_elites: 2
+ga_max_fitness_requests: 1500
+archive_cap: 128
+exact_group_inspection_limit: 20876
+intraop_threads: 2
+interop_threads: 1
+dataloader_workers: 0
+validation_target_accuracy: 0.25
+validation_target_sustain: 3
+bootstrap_resamples: 10000
+tie_tolerance: 1.0e-12
+final_test_evaluation: true
+seed_search_scope: tracked configs/docs/source/tests plus existing run and manifest identities; no listed root was previously used
+seed_blocks:
+  - {replicate: 1, model: 61001, environment: 61002, dropout_assignment: 61003, dropout_outcome: 61004, local_shuffle: 61005, probe: 61006, reference: 61007, random: 61011, fedcs: 61012, oort: 61013, powd: 61014, fedfair3: 61015, row_shared: 61016}
+  - {replicate: 2, model: 61101, environment: 61102, dropout_assignment: 61103, dropout_outcome: 61104, local_shuffle: 61105, probe: 61106, reference: 61107, random: 61111, fedcs: 61112, oort: 61113, powd: 61114, fedfair3: 61115, row_shared: 61116}
+  - {replicate: 3, model: 61201, environment: 61202, dropout_assignment: 61203, dropout_outcome: 61204, local_shuffle: 61205, probe: 61206, reference: 61207, random: 61211, fedcs: 61212, oort: 61213, powd: 61214, fedfair3: 61215, row_shared: 61216}
+  - {replicate: 4, model: 61301, environment: 61302, dropout_assignment: 61303, dropout_outcome: 61304, local_shuffle: 61305, probe: 61306, reference: 61307, random: 61311, fedcs: 61312, oort: 61313, powd: 61314, fedfair3: 61315, row_shared: 61316}
+  - {replicate: 5, model: 61401, environment: 61402, dropout_assignment: 61403, dropout_outcome: 61404, local_shuffle: 61405, probe: 61406, reference: 61407, random: 61411, fedcs: 61412, oort: 61413, powd: 61414, fedfair3: 61415, row_shared: 61416}
+  - {replicate: 6, model: 61501, environment: 61502, dropout_assignment: 61503, dropout_outcome: 61504, local_shuffle: 61505, probe: 61506, reference: 61507, random: 61511, fedcs: 61512, oort: 61513, powd: 61514, fedfair3: 61515, row_shared: 61516}
+  - {replicate: 7, model: 61601, environment: 61602, dropout_assignment: 61603, dropout_outcome: 61604, local_shuffle: 61605, probe: 61606, reference: 61607, random: 61611, fedcs: 61612, oort: 61613, powd: 61614, fedfair3: 61615, row_shared: 61616}
+  - {replicate: 8, model: 61701, environment: 61702, dropout_assignment: 61703, dropout_outcome: 61704, local_shuffle: 61705, probe: 61706, reference: 61707, random: 61711, fedcs: 61712, oort: 61713, powd: 61714, fedfair3: 61715, row_shared: 61716}
+  - {replicate: 9, model: 61801, environment: 61802, dropout_assignment: 61803, dropout_outcome: 61804, local_shuffle: 61805, probe: 61806, reference: 61807, random: 61811, fedcs: 61812, oort: 61813, powd: 61814, fedfair3: 61815, row_shared: 61816}
+  - {replicate: 10, model: 61901, environment: 61902, dropout_assignment: 61903, dropout_outcome: 61904, local_shuffle: 61905, probe: 61906, reference: 61907, random: 61911, fedcs: 61912, oort: 61913, powd: 61914, fedfair3: 61915, row_shared: 61916}
+  - {replicate: 11, model: 62001, environment: 62002, dropout_assignment: 62003, dropout_outcome: 62004, local_shuffle: 62005, probe: 62006, reference: 62007, random: 62011, fedcs: 62012, oort: 62013, powd: 62014, fedfair3: 62015, row_shared: 62016}
+  - {replicate: 12, model: 62101, environment: 62102, dropout_assignment: 62103, dropout_outcome: 62104, local_shuffle: 62105, probe: 62106, reference: 62107, random: 62111, fedcs: 62112, oort: 62113, powd: 62114, fedfair3: 62115, row_shared: 62116}
+  - {replicate: 13, model: 62201, environment: 62202, dropout_assignment: 62203, dropout_outcome: 62204, local_shuffle: 62205, probe: 62206, reference: 62207, random: 62211, fedcs: 62212, oort: 62213, powd: 62214, fedfair3: 62215, row_shared: 62216}
+  - {replicate: 14, model: 62301, environment: 62302, dropout_assignment: 62303, dropout_outcome: 62304, local_shuffle: 62305, probe: 62306, reference: 62307, random: 62311, fedcs: 62312, oort: 62313, powd: 62314, fedfair3: 62315, row_shared: 62316}
+  - {replicate: 15, model: 62401, environment: 62402, dropout_assignment: 62403, dropout_outcome: 62404, local_shuffle: 62405, probe: 62406, reference: 62407, random: 62411, fedcs: 62412, oort: 62413, powd: 62414, fedfair3: 62415, row_shared: 62416}
+  - {replicate: 16, model: 62501, environment: 62502, dropout_assignment: 62503, dropout_outcome: 62504, local_shuffle: 62505, probe: 62506, reference: 62507, random: 62511, fedcs: 62512, oort: 62513, powd: 62514, fedfair3: 62515, row_shared: 62516}
+  - {replicate: 17, model: 62601, environment: 62602, dropout_assignment: 62603, dropout_outcome: 62604, local_shuffle: 62605, probe: 62606, reference: 62607, random: 62611, fedcs: 62612, oort: 62613, powd: 62614, fedfair3: 62615, row_shared: 62616}
+  - {replicate: 18, model: 62701, environment: 62702, dropout_assignment: 62703, dropout_outcome: 62704, local_shuffle: 62705, probe: 62706, reference: 62707, random: 62711, fedcs: 62712, oort: 62713, powd: 62714, fedfair3: 62715, row_shared: 62716}
+  - {replicate: 19, model: 62801, environment: 62802, dropout_assignment: 62803, dropout_outcome: 62804, local_shuffle: 62805, probe: 62806, reference: 62807, random: 62811, fedcs: 62812, oort: 62813, powd: 62814, fedfair3: 62815, row_shared: 62816}
+  - {replicate: 20, model: 62901, environment: 62902, dropout_assignment: 62903, dropout_outcome: 62904, local_shuffle: 62905, probe: 62906, reference: 62907, random: 62911, fedcs: 62912, oort: 62913, powd: 62914, fedfair3: 62915, row_shared: 62916}
+smoke:
+  alpha: 0.5
+  dropout_mean: 0.3
+  opportunities: 2
+  final_test_evaluation: false
+  seeds: {replicate: 0, model: 63001, environment: 63002, dropout_assignment: 63003, dropout_outcome: 63004, local_shuffle: 63005, probe: 63006, reference: 63007, random: 63011, fedcs: 63012, oort: 63013, powd: 63014, fedfair3: 63015, row_shared: 63016}
