@@ -394,6 +394,7 @@ def _run_row(
     environment: Any, dropout: Any, initial_state: Mapping[str, torch.Tensor],
     deadline: DeadlineConfig, payload: int, calibration: Any, report_payload: int,
     validation_diagnostic: Any = None, final_state_callback: Any = None,
+    aco_config: Any = None,
 ) -> dict[str, Any]:
     method_started = time.perf_counter()
     credit, repair, memory = ROWS[method]
@@ -409,7 +410,7 @@ def _run_row(
             config.ga_crossover_probability, config.ga_elites,
             config.ga_max_fitness_requests, repair,
         ), deadline=deadline, reference_seed=config.reference_archive_seed,
-        ga_seed=config.method_policy_seeds[method],
+        ga_seed=config.method_policy_seeds[method], aco_config=aco_config,
     )
     ledger = RevisionAccountingLedger(
         population, request_rate=config.request_rate, credit_mode=credit,

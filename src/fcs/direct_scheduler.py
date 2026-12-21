@@ -23,6 +23,7 @@ from .direct_ga import (
     DirectGAResult, PersistentParetoArchive, RevisionFitnessState, RevisionGAConfig,
     run_direct_ga,
 )
+from .aco_ga import ACOGAConfig, run_aco_ga
 from .rounds import PublicRoundObservations
 
 
@@ -240,6 +241,7 @@ class RevisionScheduler:
     def __init__(
         self, *, config: RevisionSchedulerConfig, ga_config: RevisionGAConfig,
         deadline: DeadlineConfig, reference_seed: int, ga_seed: int,
+        aco_config: ACOGAConfig | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         config.validate()
@@ -251,6 +253,8 @@ class RevisionScheduler:
         self.deadline = deadline
         self.reference_seed = reference_seed
         self.ga_seed = ga_seed
+        self.aco_config = aco_config or ACOGAConfig()
+        self.aco_config.validate()
         self.archive = PersistentParetoArchive(cap=config.archive_cap)
         self.clock = clock
 
@@ -304,12 +308,19 @@ class RevisionScheduler:
             dispatch_allowance_seconds=self.config.dispatch_allowance_seconds,
         )
         watchdog = budget.remaining_search_seconds if enforce_budget else None
-        ga = run_direct_ga(
-            state, self.ga_config, seed=self.ga_seed, round_id=round_id,
-            archive=self.archive, memory_enabled=self.config.memory_enabled,
-            watchdog_seconds=watchdog,
-            clock=self.clock,
-        )
+        if self.aco_config.constructive_enabled:
+            ga = run_aco_ga(
+                state, self.ga_config, self.aco_config, seed=self.ga_seed,
+                round_id=round_id, archive=self.archive,
+                memory_enabled=self.config.memory_enabled,
+                watchdog_seconds=watchdog, clock=self.clock,
+            )
+        else:
+            ga = run_direct_ga(
+                state, self.ga_config, seed=self.ga_seed, round_id=round_id,
+                archive=self.archive, memory_enabled=self.config.memory_enabled,
+                watchdog_seconds=watchdog, clock=self.clock,
+            )
         ga_seconds = self.clock() - started - elapsed_before_ga
         component_started = self.clock()
         dispatch_resources = dict(resources)

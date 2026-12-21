@@ -255,7 +255,7 @@ def _augment(output: Path, summary: dict[str, Any], raw: dict[str, Any]) -> dict
 def _run_method(*, method: str, config: Phase3BConfig, raw: dict[str, Any], root: Path,
                 data: RevisionShakespeareData, partition: ShakespearePartition,
                 calibration: Any, report_payload: int, output_override: Path | None = None,
-                final_state_callback: Any = None) -> dict[str, Any]:
+                final_state_callback: Any = None, aco_config: Any = None) -> dict[str, Any]:
     population = tuple(sorted(partition.client_ids))
     train = {client: data.synthetic_dataset(partition.sources_for(client)) for client in population}
     validation = {role: data.prepared.dataset(role, "validation") for role in data.prepared.writer_ids}
@@ -300,7 +300,8 @@ def _run_method(*, method: str, config: Phase3BConfig, raw: dict[str, Any], root
             population=population, train_data=train, validation_data=validation,
             environment=environment, dropout=dropout, initial_state=initial, deadline=deadline,
             payload=payload, calibration=calibration, report_payload=report_payload,
-            validation_diagnostic=diagnostic, final_state_callback=final_state_callback)
+            validation_diagnostic=diagnostic, final_state_callback=final_state_callback,
+            aco_config=aco_config)
     return _augment(output, summary, raw)
 
 
