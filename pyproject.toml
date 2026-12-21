@@ -27,6 +27,11 @@ fcs-prepare-environment = "fcs.cli:prepare_environment_main"
 fcs-prepare-shakespeare = "fcs.shakespeare:main"
 fcs-benchmark = "fcs.assignment_benchmark:main"
 fcs-plot = "fcs.plotting:main"
+fcs-prepare-partition = "fcs.partition_cli:prepare_partition_main"
+fcs-verify-probes = "fcs.partition_cli:verify_probes_main"
+fcs-run-femnist = "fcs.femnist_evaluation:main"
+fcs-run-shakespeare = "fcs.shakespeare_evaluation:main"
+fcs-run-aco-pilot = "fcs.aco_pilot:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

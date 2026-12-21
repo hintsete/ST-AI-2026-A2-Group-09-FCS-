@@ -379,7 +379,7 @@ def _run_baseline(
         "total_host_seconds": time.perf_counter() - method_started,
         "peak_rss_kib": int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
         "initial_model_sha256": initial_hash, "policy_state": policy.state_dict(),
-        "source_fidelity": "docs/REVISION_BASELINE_SOURCE_AUDIT.md",
+        "source_fidelity": "docs/paper_evidence/BASELINES_AND_FIDELITY.md",
     }
     if final_state_callback is not None:
         summary.update(final_state_callback(clone_state(model.state_dict())))
@@ -789,8 +789,8 @@ def run(config_path: Path) -> Path:
         "source_sha256": {name: sha256_file(Path(__file__).resolve().parent / name) for name in source_files},
         "configuration": config.__dict__, "configuration_sha256": cfg_hash,
         "configuration_file": str(config_path), "configuration_file_sha256": sha256_file(config_path),
-        "protocol_file": "docs/REVISION_PHASE3B_PROTOCOL.md",
-        "protocol_sha256": sha256_file(Path("docs/REVISION_PHASE3B_PROTOCOL.md")),
+        "protocol_file": "docs/paper_evidence/EVALUATION_AND_STATISTICS.md",
+        "protocol_sha256": sha256_file(Path("docs/paper_evidence/EVALUATION_AND_STATISTICS.md")),
         "software_versions": software_versions(), "prepared_manifest_sha256": prepared.manifest_sha256,
         "partition_manifest_sha256": partition.manifest_sha256,
         "environment": environment.identity, "client_ids": list(population),
@@ -833,7 +833,7 @@ def run(config_path: Path) -> Path:
         run_identity = {"method": method, "label": LABELS[method],
                         "policy_seed": config.method_policy_seeds[method],
                         "initial_model_sha256": initial_hash,
-                        "source_fidelity": "docs/REVISION_BASELINE_SOURCE_AUDIT.md" if method in BASELINES else "docs/REVISION_PHASE1_METHOD_SPEC.md"}
+                        "source_fidelity": "docs/paper_evidence/BASELINES_AND_FIDELITY.md" if method in BASELINES else "docs/paper_evidence/METHOD_AND_MATHEMATICS.md"}
         write_json(method_output / "run.json", run_identity)
         if method in BASELINES:
             summary = _run_baseline(

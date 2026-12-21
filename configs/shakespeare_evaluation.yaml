@@ -1,14 +1,14 @@
 schema_version: 1
-study_id: revision-shakespeare-final-50client-v1
+study_id: shakespeare-final-50client-v1
 development_selection_disclosed: true
-readiness_artifact: outputs/revision-shakespeare-readiness/revision-shakespeare-readiness-20261219T153551Z-d78b1e22
+readiness_manifest_sha256: 5bbd9cc2caa513bb5c754c318a4390da15c26b2d75502a1966ee9a53ae574f2a
 prepared_dir: data/shakespeare-50
 partitions:
   "0.1": data/partitions/shakespeare/dirichlet-alpha01-seed58101-v1
   "0.5": data/partitions/shakespeare/dirichlet-alpha05-seed58102-v1
 environment_path: data/experiment/processed/flhetbench/environment.json
-output_root: outputs/revision-shakespeare-final-evaluation/revision-shakespeare-final-50client-v1
-smoke_output_root: outputs/revision-shakespeare-final-smoke/revision-shakespeare-final-smoke-v2
+output_root: outputs/shakespeare-evaluation/shakespeare-final-50client-v1
+smoke_output_root: outputs/shakespeare-evaluation/shakespeare-smoke-v1
 alphas: [0.1, 0.5]
 dropout_means: [0.1, 0.3, 0.5]
 methods: [random, fedcs, oort, powd, fedfair3, row_a, row_b, row_c, row_d]

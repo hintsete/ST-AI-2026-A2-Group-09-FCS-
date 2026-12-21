@@ -68,8 +68,8 @@ def load_config(path: Path) -> dict[str, Any]:
         raise ValueError("unsupported schema or method order")
     if value["alphas"] != [0.1, 0.5] or value["dropout_means"] != [0.1, 0.3, 0.5]:
         raise ValueError("the six conditions are frozen")
-    if value["horizon_opportunities"] != 48 or len(value["seed_blocks"]) != 8:
-        raise ValueError("final evaluation requires 48 opportunities and eight seed blocks")
+    if value["horizon_opportunities"] != 48 or len(value["seed_blocks"]) != 20:
+        raise ValueError("final evaluation requires 48 opportunities and twenty seed blocks")
     if value["final_test_evaluation"] is not True:
         raise ValueError("final test evaluation must be enabled for completed final runs")
     if value["smoke"]["final_test_evaluation"] is not False or value["smoke"]["opportunities"] != 2:
@@ -81,8 +81,8 @@ def load_config(path: Path) -> dict[str, Any]:
     if value["intraop_threads"] != 2 or value["interop_threads"] != 1 or value["dataloader_workers"] != 0:
         raise ValueError("CPU execution settings differ from the frozen contract")
     reps = [int(item["replicate"]) for item in value["seed_blocks"]]
-    if reps != list(range(1, 9)):
-        raise ValueError("replicate identifiers must be 1..8")
+    if reps != list(range(1, 21)):
+        raise ValueError("replicate identifiers must be 1..20")
     final_seeds = [seed for block in value["seed_blocks"] for key, seed in block.items() if key != "replicate"]
     smoke_seeds = [seed for key, seed in value["smoke"]["seeds"].items() if key != "replicate"]
     if set(final_seeds) & set(smoke_seeds):
@@ -430,8 +430,8 @@ def initialize_root(root: Path, config_path: Path, config: Mapping[str, Any],
         "source_sha256": {name: sha256_file(Path(__file__).resolve().parent / name) for name in source_files},
         "configuration_file": str(config_path.resolve()), "configuration_file_sha256": sha256_file(config_path),
         "configuration": dict(config),
-        "protocol_file": "docs/REVISION_FINAL_EVALUATION_PROTOCOL.md",
-        "protocol_sha256": sha256_file(Path("docs/REVISION_FINAL_EVALUATION_PROTOCOL.md")),
+        "protocol_file": "docs/paper_evidence/EVALUATION_AND_STATISTICS.md",
+        "protocol_sha256": sha256_file(Path("docs/paper_evidence/EVALUATION_AND_STATISTICS.md")),
         "imported_package_path": str(Path(fcs.__file__).resolve()), "software_versions": software_versions(),
         "test_evaluation": "disabled for smoke" if smoke else "once at final checkpoint per completed run",
     })

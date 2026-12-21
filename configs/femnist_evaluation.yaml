@@ -1,12 +1,12 @@
 schema_version: 1
-study_id: revision-final-50client-v1
+study_id: femnist-final-50client-v1
 prepared_dir: data/femnist-50
 partitions:
   "0.1": data/partitions/femnist/dirichlet-alpha01-seed41001-v1
   "0.5": data/partitions/femnist/dirichlet-alpha05-seed41002-v1
 environment_path: data/experiment/processed/flhetbench/environment.json
-output_root: outputs/revision-final-evaluation/revision-final-50client-v1
-smoke_output_root: outputs/revision-final-smoke/revision-final-smoke-v6
+output_root: outputs/femnist-evaluation/femnist-final-50client-v1
+smoke_output_root: outputs/femnist-evaluation/femnist-smoke-v1
 alphas: [0.1, 0.5]
 dropout_means: [0.1, 0.3, 0.5]
 methods: [random, fedcs, oort, powd, fedfair3, row_a, row_b, row_c, row_d]
@@ -55,6 +55,18 @@ seed_blocks:
   - {replicate: 6, model: 55601, environment: 55602, dropout_assignment: 55603, dropout_outcome: 55604, local_shuffle: 55605, probe: 55606, reference: 55607, random: 55611, fedcs: 55612, oort: 55613, powd: 55614, fedfair3: 55615, row_shared: 55616}
   - {replicate: 7, model: 55701, environment: 55702, dropout_assignment: 55703, dropout_outcome: 55704, local_shuffle: 55705, probe: 55706, reference: 55707, random: 55711, fedcs: 55712, oort: 55713, powd: 55714, fedfair3: 55715, row_shared: 55716}
   - {replicate: 8, model: 55801, environment: 55802, dropout_assignment: 55803, dropout_outcome: 55804, local_shuffle: 55805, probe: 55806, reference: 55807, random: 55811, fedcs: 55812, oort: 55813, powd: 55814, fedfair3: 55815, row_shared: 55816}
+  - {replicate: 9, model: 70101, environment: 70102, dropout_assignment: 70103, dropout_outcome: 70104, local_shuffle: 70105, probe: 70106, reference: 70107, random: 70111, fedcs: 70112, oort: 70113, powd: 70114, fedfair3: 70115, row_shared: 70116}
+  - {replicate: 10, model: 70201, environment: 70202, dropout_assignment: 70203, dropout_outcome: 70204, local_shuffle: 70205, probe: 70206, reference: 70207, random: 70211, fedcs: 70212, oort: 70213, powd: 70214, fedfair3: 70215, row_shared: 70216}
+  - {replicate: 11, model: 70301, environment: 70302, dropout_assignment: 70303, dropout_outcome: 70304, local_shuffle: 70305, probe: 70306, reference: 70307, random: 70311, fedcs: 70312, oort: 70313, powd: 70314, fedfair3: 70315, row_shared: 70316}
+  - {replicate: 12, model: 70401, environment: 70402, dropout_assignment: 70403, dropout_outcome: 70404, local_shuffle: 70405, probe: 70406, reference: 70407, random: 70411, fedcs: 70412, oort: 70413, powd: 70414, fedfair3: 70415, row_shared: 70416}
+  - {replicate: 13, model: 70501, environment: 70502, dropout_assignment: 70503, dropout_outcome: 70504, local_shuffle: 70505, probe: 70506, reference: 70507, random: 70511, fedcs: 70512, oort: 70513, powd: 70514, fedfair3: 70515, row_shared: 70516}
+  - {replicate: 14, model: 70601, environment: 70602, dropout_assignment: 70603, dropout_outcome: 70604, local_shuffle: 70605, probe: 70606, reference: 70607, random: 70611, fedcs: 70612, oort: 70613, powd: 70614, fedfair3: 70615, row_shared: 70616}
+  - {replicate: 15, model: 70701, environment: 70702, dropout_assignment: 70703, dropout_outcome: 70704, local_shuffle: 70705, probe: 70706, reference: 70707, random: 70711, fedcs: 70712, oort: 70713, powd: 70714, fedfair3: 70715, row_shared: 70716}
+  - {replicate: 16, model: 70801, environment: 70802, dropout_assignment: 70803, dropout_outcome: 70804, local_shuffle: 70805, probe: 70806, reference: 70807, random: 70811, fedcs: 70812, oort: 70813, powd: 70814, fedfair3: 70815, row_shared: 70816}
+  - {replicate: 17, model: 70901, environment: 70902, dropout_assignment: 70903, dropout_outcome: 70904, local_shuffle: 70905, probe: 70906, reference: 70907, random: 70911, fedcs: 70912, oort: 70913, powd: 70914, fedfair3: 70915, row_shared: 70916}
+  - {replicate: 18, model: 71001, environment: 71002, dropout_assignment: 71003, dropout_outcome: 71004, local_shuffle: 71005, probe: 71006, reference: 71007, random: 71011, fedcs: 71012, oort: 71013, powd: 71014, fedfair3: 71015, row_shared: 71016}
+  - {replicate: 19, model: 71101, environment: 71102, dropout_assignment: 71103, dropout_outcome: 71104, local_shuffle: 71105, probe: 71106, reference: 71107, random: 71111, fedcs: 71112, oort: 71113, powd: 71114, fedfair3: 71115, row_shared: 71116}
+  - {replicate: 20, model: 71201, environment: 71202, dropout_assignment: 71203, dropout_outcome: 71204, local_shuffle: 71205, probe: 71206, reference: 71207, random: 71211, fedcs: 71212, oort: 71213, powd: 71214, fedfair3: 71215, row_shared: 71216}
 smoke:
   alpha: 0.5
   dropout_mean: 0.3

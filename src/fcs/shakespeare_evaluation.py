@@ -33,7 +33,7 @@ from .shakespeare import ShakespeareCNN
 METHODS = ("random", "fedcs", "oort", "powd", "fedfair3",
            "row_a", "row_b", "row_c", "row_d")
 CONFIG_KEYS = {
-    "schema_version", "study_id", "development_selection_disclosed", "readiness_artifact",
+    "schema_version", "study_id", "development_selection_disclosed", "readiness_manifest_sha256",
     "prepared_dir", "partitions", "environment_path", "output_root", "smoke_output_root",
     "alphas", "dropout_means", "methods", "horizon_opportunities",
     "opportunity_period_seconds", "service_deadline_seconds", "upload_window_seconds",
@@ -130,7 +130,7 @@ def _data_identity(config: Mapping[str, Any]) -> dict[str, Any]:
             alpha: load_shakespeare_partition(Path(path), data).manifest_sha256
             for alpha, path in config["partitions"].items()},
         "environment_sha256": sha256_file(Path(config["environment_path"])),
-        "readiness_manifest_sha256": sha256_file(Path(config["readiness_artifact"]) / "manifest.json"),
+        "readiness_manifest_sha256": config["readiness_manifest_sha256"],
     }
 
 
@@ -192,10 +192,10 @@ def initialize_root(root: Path, config_path: Path, config: Mapping[str, Any],
         "source": source_identity(Path(__file__).resolve().parents[2]),
         "configuration_file": str(config_path.resolve()),
         "configuration_file_sha256": sha256_file(config_path), "configuration": dict(config),
-        "protocol_file": "docs/REVISION_SHAKESPEARE_FINAL_PROTOCOL.md",
-        "protocol_sha256": sha256_file(Path("docs/REVISION_SHAKESPEARE_FINAL_PROTOCOL.md")),
-        "dropout_audit_file": "docs/REVISION_SHAKESPEARE_DROPOUT_AUDIT.md",
-        "dropout_audit_sha256": sha256_file(Path("docs/REVISION_SHAKESPEARE_DROPOUT_AUDIT.md")),
+        "protocol_file": "docs/paper_evidence/EVALUATION_AND_STATISTICS.md",
+        "protocol_sha256": sha256_file(Path("docs/paper_evidence/EVALUATION_AND_STATISTICS.md")),
+        "dropout_audit_file": "docs/paper_evidence/DATA_MODELS_AND_RESOURCES.md",
+        "dropout_audit_sha256": sha256_file(Path("docs/paper_evidence/DATA_MODELS_AND_RESOURCES.md")),
         "imported_package_path": str(Path(fcs.__file__).resolve()),
         "software_versions": software_versions(),
         "test_evaluation": "disabled for smoke" if smoke else "once at final checkpoint per completed run",

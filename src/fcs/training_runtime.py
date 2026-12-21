@@ -181,7 +181,7 @@ def run(config_path: Path, method: str, rounds_override: int | None = None) -> P
         "post_outcome_feedback_bytes_in_reserved_upload": post_feedback_bytes,
         "imported_package": source_identity(Path(__file__).resolve().parents[2])["imported_fcs_path"],
         "test_evaluation": "disabled and not loaded",
-        "fidelity_contract": "docs/REVISION_BASELINE_SOURCE_AUDIT.md",
+        "fidelity_contract": "docs/paper_evidence/BASELINES_AND_FIDELITY.md",
     })
     initial = evaluate_clients(model.state_dict(), validation_data, device=torch.device("cpu"),
                                batch_size=config.batch_size, dataloader_num_workers=0)
