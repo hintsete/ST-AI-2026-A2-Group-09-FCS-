@@ -7,7 +7,7 @@ from torch.utils.data import TensorDataset
 from fcs.federation import evaluate_clients, train_client
 from fcs.configuration import planner_config_from_mapping
 from fcs.configuration import load_benchmark_config
-from fcs.revised_scheduler import RevisedScheduler
+from fcs.capacity_utility import CapacityUtilityScheduler
 from fcs.shakespeare import CONTEXT_LENGTH, ShakespeareCNN, _splits
 
 
@@ -46,6 +46,6 @@ def test_text_model_uses_shared_local_training_and_evaluation():
 def test_revised_learning_prior_scales_with_workload_output_classes():
     config = planner_config_from_mapping(load_benchmark_config(Path("configs/benchmark_cpu.yaml")))
     for class_count in (62, 66):
-        policy = RevisedScheduler(config, 1, 2, class_count=class_count)
+        policy = CapacityUtilityScheduler(config, 1, 2, class_count=class_count)
         policy.loss_history["role"] = (1, log(class_count))
         assert policy._learning_value("role", 2) == 1.0

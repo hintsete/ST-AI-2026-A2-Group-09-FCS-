@@ -38,9 +38,9 @@ def _planner(base, method, seed, profile, class_count):
     }
     config = planner_config_from_mapping(base)
     if method in CAPACITY_METHODS:
-        from .revised_scheduler import RevisedScheduler
+        from .capacity_utility import CapacityUtilityScheduler
 
-        policy = RevisedScheduler(
+        policy = CapacityUtilityScheduler(
             config, **roots, **{key: profile[key] for key in (
                 "capacity_share", "learning_weight", "duration_weight", "loss_decay_rounds", "exact_group_limit",
             )},
@@ -243,7 +243,7 @@ def run_benchmark(
     if revised_path is None:
         revised_path = Path("configs") / (
             "assignment_shakespeare_cpu.yaml" if shakespeare is not None
-            else "assignment_revised_cpu.yaml"
+            else "assignment_cpu.yaml"
         )
     base = load_benchmark_config(base_path)
     profile = load_workload_profile(revised_path)

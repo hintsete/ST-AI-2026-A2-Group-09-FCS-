@@ -9,12 +9,12 @@ from fcs.rounds import ClientPublicObservation, PublicRoundObservations
 from fcs.configuration import planner_config_from_mapping
 from fcs.configuration import ga_config_from_mapping
 from fcs.configuration import load_benchmark_config
-from fcs.revised_scheduler import RevisedScheduler
+from fcs.capacity_utility import CapacityUtilityScheduler
 
 
 def test_witness_preserves_raw_demand_and_uses_only_prior_accepted_losses():
     base = load_benchmark_config(Path("configs/benchmark_cpu.yaml"))
-    planner = RevisedScheduler(planner_config_from_mapping(base), 1, 2, fixed_acceptance=0.5)
+    planner = CapacityUtilityScheduler(planner_config_from_mapping(base), 1, 2, fixed_acceptance=0.5)
     writers = ("a", "b", "blocked")
     observations = PublicRoundObservations(writers, {
         writer: ClientPublicObservation("eligible", True, writer != "blocked", (), 100, .2,
@@ -55,7 +55,7 @@ def test_witness_preserves_raw_demand_and_uses_only_prior_accepted_losses():
 def test_large_candidate_fallback_uses_bounded_ga():
     base = load_benchmark_config(Path("configs/benchmark_cpu.yaml"))
     ga = replace(ga_config_from_mapping(base), max_fitness_requests_per_round=32)
-    planner = RevisedScheduler(planner_config_from_mapping(base), 1, 2,
+    planner = CapacityUtilityScheduler(planner_config_from_mapping(base), 1, 2,
                                candidate_ga_config=ga, exact_group_limit=1)
     clients = ("a", "b", "c")
     observations = PublicRoundObservations(clients, {
@@ -72,7 +72,7 @@ def test_large_candidate_fallback_uses_bounded_ga():
 
 def test_learning_can_use_the_whole_mixture_when_capacity_needs_are_met():
     base = load_benchmark_config(Path("configs/benchmark_cpu.yaml"))
-    planner = RevisedScheduler(planner_config_from_mapping(base), 1, 2, fixed_acceptance=.5)
+    planner = CapacityUtilityScheduler(planner_config_from_mapping(base), 1, 2, fixed_acceptance=.5)
     clients = ("a", "b")
     observations = PublicRoundObservations(clients, {
         client: ClientPublicObservation("eligible", True, True, (), 100, .1, .2)

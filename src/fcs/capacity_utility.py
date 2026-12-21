@@ -13,7 +13,7 @@ from .reproducibility import keyed_seed
 
 
 @dataclass(frozen=True)
-class RevisedPlan:
+class CapacityUtilityPlan:
     client_ids: tuple[str, ...]
     record: dict
 
@@ -21,7 +21,7 @@ class RevisedPlan:
         return dict(self.record)
 
 
-class RevisedScheduler:
+class CapacityUtilityScheduler:
     policy_name = "capacity_utility"
     objective_description = "Blend a raw-target capacity solution with accepted-shortfall and learning-duration optimization"
 
@@ -157,7 +157,7 @@ class RevisedScheduler:
             raise RuntimeError("Executed mixture violates the reserved capacity share")
         execution_seed = keyed_seed("revised-execution", self.execution_root_seed, round_id)
         selected = archive.groups[int(np.random.default_rng(execution_seed).choice(len(q), p=q))].client_ids
-        return RevisedPlan(selected, {
+        return CapacityUtilityPlan(selected, {
             "policy_name": self.policy_name, "candidate_search": search, "archive": archive.to_dict(),
             "candidate_ga_fitness_requests": requests,
             "learning_mixture_share": learning_share,

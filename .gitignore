@@ -6,17 +6,18 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+/.agents/
+/.aws/
+/.codex/
+/.local-docs/
+/.worktrees/
 
 # Downloaded sources and new runs
 /data/raw/
 /data/environment/raw/
-# Only completed benchmark snapshots are tracked under outputs.
-!/outputs/
-/outputs/*
-!/outputs/femnist/
-!/outputs/femnist-stress/
-!/outputs/shakespeare/
-/outputs/*/[0-9]*-*/
+/data/revision/
+# Experiment outputs remain local. Compact, reviewed evidence belongs under docs/.
+/outputs/
 /results/
 *.pt
 *.pth
