@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "extraction_date": "2026-12-21",
+  "scope": "read-only historical reproducibility metadata; no outcomes recalculated",
+  "provenance_status_values": [
+    "execution_recorded",
+    "source_matched",
+    "documented_only",
+    "current_host_only",
+    "not_recorded",
+    "conflicting"
+  ],
+  "studies": [
+    {
+      "study": "FEMNIST original eight blocks",
+      "artifact_root": "outputs/revision-final-evaluation/revision-final-50client-v1",
+      "expected_runs": 432,
+      "execution_commit": "1b4ded11fdf75d39f200ecd893276762da069d23",
+      "configuration_path": "configs/revision_final_evaluation.yaml",
+      "configuration_file_sha256": "63c69b0bd9fc627cd8f3b936ab713f43aa0f63d6a20e80ed343841795079e7c1",
+      "expanded_configuration_sha256": "036a7c8bf0f938f2c655efdd11427c47db55dff2f4f14d5c263002bf8140c475",
+      "plan_sha256": "29e030af4a64eca8882ff5de78000ce83e6b1cdd5b2247f2fbc6fb49becb7481",
+      "imported_package_path": "/home/hintsete_hilawe/FCS/src/fcs/__init__.py",
+      "dirty_paths": ["requirements.txt"],
+      "evidence": "outputs/revision-final-evaluation/revision-final-50client-v1/manifest.json: source, configuration_file_sha256, plan_identity",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "FEMNIST twelve-block extension",
+      "artifact_root": "outputs/revision-final-evaluation/revision-final-femnist-extension-12block-v1",
+      "expected_runs": 648,
+      "execution_commit": "1f89b397b0ed2c134a0bb30fb187780922235165",
+      "configuration_path": "configs/revision_final_extension_12block.yaml",
+      "configuration_file_sha256": "83cef4d1d4e9d71e6ad30c0326792e7675ebaa4afb23283121841c0b5097a5bf",
+      "expanded_configuration_sha256": "d981b9deee1426afc75596c79da460a9352082c8b152144717de5b3f3e7ebb07",
+      "plan_sha256": "7d0bf052fe13a746fc4ce452c5bcfd951a8df5c8c045930e62711b3189e77d3b",
+      "extension_runner_sha256": "d11eb12cbcbd0876355979ff28ea47aa077c912585f6d9a962186841b08c2dae",
+      "imported_package_path": "/home/hintsete_hilawe/FCS/src/fcs/__init__.py",
+      "dirty_paths": [
+        "requirements.txt",
+        "configs/revision_final_extension_12block.yaml",
+        "docs/REVISION_FINAL_EXTENSION_PREPARATION.md",
+        "docs/REVISION_FINAL_EXTENSION_PROTOCOL.md",
+        "src/fcs/revision_final_extension.py",
+        "tests/test_revision_final_extension.py"
+      ],
+      "prior_results_inspected": true,
+      "evidence": "outputs/revision-final-evaluation/revision-final-femnist-extension-12block-v1/manifest.json",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "FEMNIST combined twenty blocks",
+      "artifact_root": "outputs/revision-final-evaluation/revision-final-femnist-combined-20block-v1",
+      "expected_runs": 1080,
+      "execution_commit": null,
+      "configuration_file_sha256": "83cef4d1d4e9d71e6ad30c0326792e7675ebaa4afb23283121841c0b5097a5bf",
+      "aggregation_rule": "individual hash-verified paired observations; no aggregate or p-value averaging",
+      "post_inspection_extension": true,
+      "evidence": "outputs/revision-final-evaluation/revision-final-femnist-combined-20block-v1/manifest.json",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "Shakespeare twenty blocks",
+      "artifact_root": "outputs/revision-shakespeare-final-evaluation/revision-shakespeare-final-50client-v1",
+      "expected_runs": 1080,
+      "execution_commit": "1f89b397b0ed2c134a0bb30fb187780922235165",
+      "configuration_path": "configs/revision_shakespeare_final_evaluation.yaml",
+      "configuration_file_sha256": "c02be7d08d3209a4f1f2750340f7c420c88410c72456ddc2c78cc66f2787a7c8",
+      "expanded_configuration_sha256": "bb5850915e8a569cc7f32076c5fef8cf13699539ced19a144d8dce310171cdee",
+      "plan_sha256": "df9b2dbf0a63ab06a7eeb2693fb3e3da010ed5dfb0e92e6a47d660f3386639da",
+      "imported_package_path": "/home/hintsete_hilawe/FCS/src/fcs/__init__.py",
+      "dirty_paths": ["requirements.txt"],
+      "evidence": "outputs/revision-shakespeare-final-evaluation/revision-shakespeare-final-50client-v1/manifest.json: source, configuration_file_sha256, plan_identity",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "ACO-GA exploratory pilot",
+      "artifact_root": "outputs/revision-aco-ga-pilot/revision-aco-ga-exploratory-pilot-v1",
+      "expected_runs": 12,
+      "execution_commit": null,
+      "reconstructed_matching_commit": "719fcda",
+      "configuration_path": ".worktrees/aco-ga-pilot/configs/revision_aco_ga_pilot.yaml",
+      "configuration_sha256": "957f3760977a9a42ed939c2337409f644172d3eda12f862a004c12acc7bf29a8",
+      "plan_sha256": "71bf7981e919c46f247c5e4f69aa98f98cfcde48c78709fbfd162894c1831ceb",
+      "imported_package_path": "/home/hintsete_hilawe/FCS/.worktrees/aco-ga-pilot/src/fcs/__init__.py",
+      "evidence": "outputs/revision-aco-ga-pilot/revision-aco-ga-exploratory-pilot-v1/manifest.json: identity; read-only git-show hash comparison",
+      "provenance_status": "source_matched"
+    }
+  ],
+  "source_hashes": {
+    "final_common": {
+      "revision_baselines.py": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "revision_capacity.py": "e495315ff4e00e61e06485a7f09eff79cfc19f4aed89ccce28fed069e886b24b",
+      "revision_deadline.py": "e5de08f142816505b4a1c9e0b2e19e0338488034e5a1db47a35834273d15726d",
+      "revision_ga.py": "9e74eb586918c40e4cf652b8b9ef0370afbc90ad0917fa5636ca630c4af9a796",
+      "revision_scheduler.py": "4f164535f6990adaf20514e327b2ea5d6d533e6e0a593188566790e235f3a714",
+      "planner.py": "59483ea303a8a4bed89113ef819223bacdd5740f156a14de11e99417b5059d27"
+    },
+    "aco_pilot": {
+      "revision_aco_ga.py": "afbd08bfa1ec9d12fef6e553f5e5146a75325f47edb1e000e4d963eaf7514465",
+      "revision_aco_ga_pilot.py": "92e3e3560ffce8626aedf1bab42c50690128160a2b55d770e3e8afcd3dd66973",
+      "revision_ga.py": "9e74eb586918c40e4cf652b8b9ef0370afbc90ad0917fa5636ca630c4af9a796",
+      "revision_scheduler.py": "c8cbd934f40e86a04f0766404c6aa36a16bc99c32b9f79dca2397026d2c01786"
+    },
+    "note": "planner.py is source-matched to both recorded final-study commits but was omitted from their manifest source-hash maps"
+  },
+  "parameters": [
+    {
+      "study": "FEMNIST original, FEMNIST extension, Shakespeare",
+      "parameter": "software_versions",
+      "value": {"python": "3.10.12", "torch": "2.0.1+cpu", "numpy": "1.26.4", "pyyaml": "6.0.4"},
+      "units": null,
+      "evidence": "each component manifest.json: software_versions",
+      "relevant_hash": null,
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "all final studies",
+      "parameter": "torch_threads_and_workers",
+      "value": {"intraop_threads": 2, "interop_threads": 1, "dataloader_workers": 0, "run_order": "sequential plan iteration"},
+      "units": "threads/workers",
+      "evidence": "final configuration manifests; src/fcs/revision_final_runner.py:446-449; src/fcs/revision_shakespeare_final_runner.py:321-324",
+      "relevant_hash": "1c7a88bc09631a54cafc1554f54a09ea0678ac9e95545b4286de9a174e3604d5",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "threads_workers_order",
+      "value": {"intraop_threads": 2, "interop_threads": 1, "dataloader_workers": 0, "run_order": "sequential plan iteration"},
+      "units": "threads/workers",
+      "evidence": "pilot run.json: configuration; .worktrees/aco-ga-pilot/src/fcs/revision_aco_ga_pilot.py:183-185",
+      "relevant_hash": "92e3e3560ffce8626aedf1bab42c50690128160a2b55d770e3e8afcd3dd66973",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "all studies",
+      "parameter": "historical_cpu_model_os_architecture",
+      "value": "not recorded in the inspected execution artifacts",
+      "units": null,
+      "evidence": "manifest/run/log/provenance search",
+      "relevant_hash": null,
+      "provenance_status": "not_recorded"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "software_versions",
+      "value": "not recorded in the inspected execution artifacts",
+      "units": null,
+      "evidence": "pilot manifest.json and run.json records",
+      "relevant_hash": null,
+      "provenance_status": "not_recorded"
+    },
+    {
+      "study": "FEMNIST and Shakespeare final studies",
+      "parameter": "environment_source",
+      "value": {"provider": "published_replay", "processed_sha256": "4edbe6990ec92703dd57935ecc436456d9d4da6a2a9b0d66c35fe8723813db5c", "source_revision": "633c07138b0cfb1dc2e65c5c8462993a5a7bfb14"},
+      "units": null,
+      "evidence": "FEMNIST run.json: environment; Shakespeare plan.json: identity.data_identity",
+      "relevant_hash": null,
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "capacity reference",
+      "parameter": "objective",
+      "value": "mean_i(max(r_i-(A w)_i,0)^2), A_ig=p_hat_i*m_ig; lambda_service=0; epsilon=0",
+      "units": "dimensionless",
+      "evidence": "src/fcs/revision_capacity.py:112-160; src/fcs/planner.py:218-243",
+      "relevant_hash": "e495315ff4e00e61e06485a7f09eff79cfc19f4aed89ccce28fed069e886b24b",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "capacity reference",
+      "parameter": "reference_family",
+      "value": {"mandatory_empty": true, "feasible_singletons": "all", "random_resource_greedy_passes": 8, "deduplication": true, "canonical_order": "group size then IDs"},
+      "units": "groups/passes",
+      "evidence": "src/fcs/revision_capacity.py:50-109",
+      "relevant_hash": "e495315ff4e00e61e06485a7f09eff79cfc19f4aed89ccce28fed069e886b24b",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "capacity reference",
+      "parameter": "solver",
+      "value": {"dtype": "float64", "initialization": "uniform simplex", "max_iterations": 1000, "first_order_gap_tolerance": 1e-8, "initial_step": 100.0, "backtracking_shrink": 0.5, "armijo_coefficient": 0.0001, "minimum_step": 1e-14, "line_search_additive_tolerance": 1e-15, "objective_increase_guard": 1e-10},
+      "units": "mixed; gap dimensionless",
+      "evidence": "src/fcs/revision_capacity.py:112-145; src/fcs/planner.py:246-350",
+      "relevant_hash": "59483ea303a8a4bed89113ef819223bacdd5740f156a14de11e99417b5059d27",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "capacity reference",
+      "parameter": "nonconvergence_and_residual",
+      "value": "retain finite iterate with converged=false; residual=max(0,grad^T w-min(grad)); line-search failure aborts",
+      "units": "dimensionless residual",
+      "evidence": "src/fcs/planner.py:308-350; src/fcs/revision_capacity.py:153-164",
+      "relevant_hash": "59483ea303a8a4bed89113ef819223bacdd5740f156a14de11e99417b5059d27",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "all final studies",
+      "parameter": "resource_limits",
+      "value": {"opportunity_period_seconds": 3600.0, "service_deadline_seconds": 5.0, "upload_window_seconds": 1.5, "scheduler_reserve_seconds": 0.74, "dispatch_allowance_seconds": 0.005, "client_count_limit": 3},
+      "units": "seconds and clients",
+      "evidence": "configs/revision_final_evaluation.yaml and configs/revision_shakespeare_final_evaluation.yaml",
+      "relevant_hash": "63c69b0bd9fc627cd8f3b936ab713f43aa0f63d6a20e80ed343841795079e7c1",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "all final studies",
+      "parameter": "numerical_tolerances",
+      "value": {"dispatch_feasibility_seconds": 1e-12, "witness_numerical": 1e-9, "positive_support_probability": 1e-12, "simplex_negative_floor": -1e-10, "simplex_sum_absolute": 1e-9},
+      "units": "seconds/probability",
+      "evidence": "src/fcs/revision_deadline.py:11,63-95; src/fcs/revision_scheduler.py:91-157; src/fcs/planner.py:202-212",
+      "relevant_hash": "e5de08f142816505b4a1c9e0b2e19e0338488034e5a1db47a35834273d15726d",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline Random",
+      "parameter": "selection",
+      "value": "sorted live candidates, isolated keyed per-round shuffle, one shared feasibility scan; no reports or historical reward",
+      "units": null,
+      "evidence": "src/fcs/revision_baselines.py:92-118,175-185",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline FedCS",
+      "parameter": "selection_and_reports",
+      "value": {"priority": "upload_i+max(0,compute_i-theta)", "theta_update": "max(theta,compute_i)", "tie_break": "client ID", "predecision_bytes_per_available_client": 16, "downlink_seconds": 0.0, "aggregation_seconds": 0.0},
+      "units": "seconds/bytes",
+      "evidence": "src/fcs/revision_baselines.py:188-220",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline Oort",
+      "parameter": "effective_defaults",
+      "value": {"exploration_initial": 0.9, "exploration_decay": 0.98, "exploration_floor": 0.3, "round_threshold_percentile": 30.0, "duration_penalty": 2.0, "clip_quantile": 0.9, "cutoff_multiplier": 0.05, "sample_window": 5, "pacer_step": 20, "pacer_delta": 5.0, "blacklist": "not implemented"},
+      "units": "mixed",
+      "evidence": "src/fcs/revision_baselines.py:231-376",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline Oort",
+      "parameter": "feedback",
+      "value": "accepted reward=n*RMS loss; failed invited reward=round mean accepted reward or zero; either advances count/timestamp and exits unexplored; no predecision report",
+      "units": null,
+      "evidence": "src/fcs/revision_baselines.py:342-367",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline Oort",
+      "parameter": "blacklist_max_fraction_0.3",
+      "value": "audit documents upstream value if enabled, but final local policy has no blacklist parameter or logic",
+      "units": "fraction",
+      "evidence": "docs/REVISION_BASELINE_SOURCE_AUDIT.md:95 versus src/fcs/revision_baselines.py:231-376",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "conflicting"
+    },
+    {
+      "study": "baseline Pow-d",
+      "parameter": "selection_and_reports",
+      "value": {"d_multiplier": 2, "d": "min(2*K,available)", "K": 3, "sample_replacement": false, "sample_probability": "proportional to training examples", "rank": "descending current full empirical mean loss", "tie_break": "sample draw order", "report_bytes": 8},
+      "units": "clients/bytes",
+      "evidence": "src/fcs/revision_baselines.py:386-431; docs/REVISION_BASELINE_SOURCE_AUDIT.md:109-125",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline FedFair3 selection adapter",
+      "parameter": "effective_settings",
+      "value": {"beta": 2.0, "cold_start_rms": 1.0, "base": "examples*cached_RMS", "long_duration_factor": "(5/duration)^2", "resource_proxy": "(1/computation_multiplier)*examples/(1*(compute+upload)) after prior invitation", "sampling": "weighted without replacement", "aggregation": "common accepted-only example-weighted FedAvg"},
+      "units": "mixed",
+      "evidence": "src/fcs/revision_baselines.py:434-490",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "baseline FedFair3 selection adapter",
+      "parameter": "paper_q_equals_2",
+      "value": "documented paper aggregation coefficient; q-fair aggregation omitted from execution and not an implemented selector coefficient",
+      "units": null,
+      "evidence": "docs/REVISION_BASELINE_SOURCE_AUDIT.md:127-153; src/fcs/revision_baselines.py:465-472",
+      "relevant_hash": "906975f3e1b5b1c9efdc69aec1bcfcd46f2357f38fcb1d6938f4d6f824d5175c",
+      "provenance_status": "conflicting"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "condition_and_pairing",
+      "value": {"datasets": ["femnist", "shakespeare"], "alpha": 0.5, "controlled_dropout_mean": 0.3, "opportunities": 48, "replicates": 2, "seed_families": [72000, 72100], "arms": ["ORIGINAL_GA", "CONSTRUCTIVE_NO_PHEROMONE", "ACO_GA"], "test_evaluation": false},
+      "units": "opportunities/replicates",
+      "evidence": "pilot manifest.json: configuration",
+      "relevant_hash": "957f3760977a9a42ed939c2337409f644172d3eda12f862a004c12acc7bf29a8",
+      "provenance_status": "execution_recorded"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "pheromone",
+      "value": {"representation": "unordered client pairs", "initial": 0.5, "minimum": 0.1, "maximum": 1.0, "pheromone_exponent": 1, "heuristic_exponent": 1, "exponents_configurable": false, "old_weight": 0.8, "deposit_weight": 0.2, "update_frequency": "after each completed generation", "reinforced_distinct_groups": 3, "persistence": "within opportunity only; reset each round"},
+      "units": "dimensionless",
+      "evidence": ".worktrees/aco-ga-pilot/src/fcs/revision_aco_ga.py:22-133,166,271-276",
+      "relevant_hash": "afbd08bfa1ec9d12fef6e553f5e5146a75325f47edb1e000e4d963eaf7514465",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "construction",
+      "value": {"population": 24, "elites": 2, "generations": 20, "ga_offspring": 11, "constructive_offspring": 11, "constructive_fraction_nonelite": 0.5, "uniform_probability_mixture": 0.1, "heuristic": "positive_marginal/(upload+compute/K+1e-12)", "positive_marginal_tolerance": 1e-12, "fitness_request_cap": 1500, "scheduler_reserve_seconds": 0.74},
+      "units": "mixed",
+      "evidence": "pilot manifest.json: configuration; revision_aco_ga.py:60-105,140-301",
+      "relevant_hash": "afbd08bfa1ec9d12fef6e553f5e5146a75325f47edb1e000e4d963eaf7514465",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "reinforcement",
+      "value": "For each of the top three distinct feasible population groups, normalized deposit=clip(fitness/[coverage_weight+sum top-K queue_i*p_i],0,1); pair deposit is that value iff both endpoints are members; average deposits then tau=clip(0.8*tau+0.2*deposit,0.1,1).",
+      "units": "dimensionless",
+      "evidence": ".worktrees/aco-ga-pilot/src/fcs/revision_aco_ga.py:109-133,271-276",
+      "relevant_hash": "afbd08bfa1ec9d12fef6e553f5e5146a75325f47edb1e000e4d963eaf7514465",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "no_pheromone_control",
+      "value": "construction remains enabled; pair factor is one; no pheromone updates",
+      "units": null,
+      "evidence": ".worktrees/aco-ga-pilot/src/fcs/revision_aco_ga_pilot.py:89-90; revision_aco_ga.py:81-83,271-276",
+      "relevant_hash": "92e3e3560ffce8626aedf1bab42c50690128160a2b55d770e3e8afcd3dd66973",
+      "provenance_status": "source_matched"
+    },
+    {
+      "study": "ACO-GA pilot",
+      "parameter": "matching_limitation",
+      "value": "equal fitness-request cap but construction adds feasibility checks and changes cache-hit/request patterns; wall-clock work is not forced equal",
+      "units": null,
+      "evidence": ".worktrees/aco-ga-pilot/src/fcs/revision_aco_ga.py:167-240,282-301",
+      "relevant_hash": "afbd08bfa1ec9d12fef6e553f5e5146a75325f47edb1e000e4d963eaf7514465",
+      "provenance_status": "source_matched"
+    }
+  ]
+}
