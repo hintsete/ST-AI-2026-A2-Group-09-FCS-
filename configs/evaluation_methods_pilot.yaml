@@ -1,0 +1,66 @@
+schema_version: 1
+prepared_dir: data/femnist-50
+partition_dir: data/partitions/femnist/dirichlet-alpha05-seed41002-v1
+environment_path: data/experiment/processed/flhetbench/environment.json
+output_root: outputs/method-pilot
+alpha: 0.5
+rounds: 8
+method_order:
+  - random
+  - fedcs
+  - oort
+  - powd
+  - fedfair3
+  - row_a
+  - row_b
+  - row_c
+  - row_d
+model_seed: 46001
+environment_mapping_seed: 46002
+dropout_assignment_seed: 46003
+dropout_outcome_seed: 46004
+local_shuffle_seed: 46005
+probe_seed: 46006
+method_policy_seeds:
+  random: 46007
+  fedcs: 46008
+  oort: 46009
+  powd: 46010
+  fedfair3: 46011
+  row_a: 46012
+  row_b: 46013
+  row_c: 46014
+  row_d: 46015
+reference_archive_seed: 46016
+controlled_dropout_delta: 0.3
+reference_client_id: revision_client_000
+max_probe_examples: 16
+opportunity_period_seconds: 3600.0
+provisional_service_deadline_seconds: 5.0
+upload_window_seconds: 1.5
+provisional_scheduler_reserve_seconds: 0.05
+client_count_limit: 3
+report_header_bytes: 0
+report_serialization_convention: tensor_only_header_and_container_excluded
+full_update_reference_batch_seconds: 0.007293556001968682
+forward_report_reference_batch_seconds: 0.0024311853339895607
+learning_rate: 0.1
+batch_size: 32
+local_epochs: 1
+request_rate: 0.1
+coverage_weight: 1.0
+estimator_p0: 0.5
+estimator_alpha: 0.2
+ga_population_size: 24
+ga_generations: 20
+ga_tournament_size: 3
+ga_crossover_probability: 0.9
+ga_elites: 2
+ga_max_fitness_requests: 1500
+archive_cap: 128
+intraop_threads: 2
+interop_threads: 1
+dataloader_workers: 0
+maximum_execution_seconds: 900.0
+maximum_peak_rss_mib: 4096.0
+exact_group_inspection_limit: 20876

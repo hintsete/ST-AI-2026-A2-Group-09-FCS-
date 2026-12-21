@@ -1,0 +1,25 @@
+%% Editable Mermaid source. The dashed resource branch is accounting-only.
+flowchart TD
+    A[Snapshot model, state, replay and eligibility] --> B[Add raw request r_i = rho e_i]
+    B --> C[Fresh training-only final-head probes and metadata charge]
+    C --> D[Validate and normalize; freeze candidates and similarity]
+    D --> E[Resource-only feasible reference family]
+    E --> F[Simplex witness q_ref; freeze operational arrivals a_i]
+    F -. accounting witness; never sampled .-> G[Beginning-of-round accepted-service queue]
+    D --> G
+    G --> H[Revalidate memory and deterministic greedy incumbent]
+    H --> I[Bounded DIRECT GA: coverage plus expected queue service]
+    I --> J[Stop timer; recheck count, upload, eligibility and deadline]
+    J -->|valid| K[Dispatch exactly one selected group]
+    J -->|invalid| L[Best evaluated feasible incumbent or empty]
+    L --> K
+    K --> M[Reveal hidden dropout/future availability and train]
+    M --> N[Accepted finite on-time updates only; example-weighted FedAvg]
+    N --> O[Atomic ledger, queue, estimator and memory update]
+    O --> P[Validate, log and advance fixed opportunity clock]
+
+    Q[Known: current eligibility/probes/resources/ledgers/queue/p_hat]:::known --> I
+    R[Hidden: dropout/future availability/updates/losses/validation/test]:::hidden --> M
+    classDef known fill:#e8f2ff,stroke:#286090,color:#111;
+    classDef hidden fill:#fff0f0,stroke:#a94442,color:#111;
+    style F stroke-dasharray: 5 5

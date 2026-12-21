@@ -1,0 +1,36 @@
+schema_version: 1
+study_id: aco-ga-exploratory-pilot-v1
+development_only: true
+datasets: [femnist, shakespeare]
+arms: [ORIGINAL_GA, CONSTRUCTIVE_NO_PHEROMONE, ACO_GA]
+opportunities: 48
+alpha: 0.5
+controlled_dropout_mean: 0.3
+maximum_execution_seconds: 900
+maximum_peak_rss_mib: 4096
+output_root: outputs/aco-ga-pilot/aco-ga-exploratory-pilot-v1
+femnist_base_config: configs/femnist_evaluation.yaml
+shakespeare_base_config: configs/shakespeare_evaluation.yaml
+femnist_prepared_dir: data/femnist-50
+femnist_partition_dir: data/partitions/femnist/dirichlet-alpha05-seed41002-v1
+shakespeare_prepared_dir: data/shakespeare-50
+shakespeare_partition_dir: data/partitions/shakespeare/dirichlet-alpha05-seed58102-v1
+environment_path: data/experiment/processed/flhetbench/environment.json
+femnist_probe_calibration:
+  client_id: revision_client_000
+  warmup_count: 2
+  raw_timing_seconds: [0.0014737020028405823, 0.001361390000965912, 0.001321465999353677, 0.0014843419994576834, 0.0016955690007307567]
+  median_host_seconds: 0.0014737020028405823
+  model_state_sha256: bd97fa8a0378ead8a7d61c6719797e7cae38f42a4f7a4b25a885229ff71f4167
+  representation_dimension: 7998
+  tensor_payload_bytes: 31992
+population_size: 24
+elites: 2
+generations: 20
+fitness_request_cap: 1500
+scheduler_reserve_seconds: 0.740
+offspring_schedule: {ga: 11, constructive: 11}
+pheromone: {initial: 0.5, minimum: 0.1, maximum: 1.0, evaporation: 0.8, reinforcement: 0.2, uniform_mixture: 0.1, elite_groups: 3}
+seed_blocks:
+  - {replicate: 1, model: 72001, environment: 72002, dropout_assignment: 72003, dropout_outcome: 72004, local_shuffle: 72005, probe: 72006, reference: 72007, random: 72011, fedcs: 72012, oort: 72013, powd: 72014, fedfair3: 72015, row_shared: 72016}
+  - {replicate: 2, model: 72101, environment: 72102, dropout_assignment: 72103, dropout_outcome: 72104, local_shuffle: 72105, probe: 72106, reference: 72107, random: 72111, fedcs: 72112, oort: 72113, powd: 72114, fedfair3: 72115, row_shared: 72116}

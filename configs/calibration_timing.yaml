@@ -1,0 +1,22 @@
+schema_version: 1
+output_root: outputs/calibration/seed47001-v1
+phase3b_artifact: outputs/method-pilot/paired-alpha05-delta03-8op-20261219T063256Z-5889dd1f
+synthetic_state_seed: 47010
+warmups_per_state: 1
+measured_repetitions: 3
+reserve_multiplier: 1.25
+reserve_rounding_seconds: 0.005
+dispatch_allowance_seconds: 0.005
+generous_scheduler_reserve_seconds: 1.0
+external_safety_seconds: 300.0
+maximum_peak_rss_mib: 4096.0
+calibration_states:
+  - {id: cal_tiny_1, candidate_count: 1, vector_dimension: 8, metadata_seconds: 0.02, resource_mode: light, preload_memory_groups: 0}
+  - {id: cal_competing_5, candidate_count: 5, vector_dimension: 16, metadata_seconds: 0.10, resource_mode: competing, preload_memory_groups: 0}
+  - {id: cal_memory_8, candidate_count: 8, vector_dimension: 24, metadata_seconds: 0.10, resource_mode: competing, preload_memory_groups: 8}
+  - {id: cal_repair_12, candidate_count: 12, vector_dimension: 32, metadata_seconds: 0.15, resource_mode: repair_heavy, preload_memory_groups: 0}
+  - {id: cal_large_20, candidate_count: 20, vector_dimension: 48, metadata_seconds: 0.20, resource_mode: competing, preload_memory_groups: 0}
+heldout_states:
+  - {id: hold_competing_6, candidate_count: 6, vector_dimension: 20, metadata_seconds: 0.08, resource_mode: competing, preload_memory_groups: 0}
+  - {id: hold_repair_memory_14, candidate_count: 14, vector_dimension: 36, metadata_seconds: 0.16, resource_mode: repair_heavy, preload_memory_groups: 10}
+  - {id: hold_large_24, candidate_count: 24, vector_dimension: 64, metadata_seconds: 0.22, resource_mode: competing, preload_memory_groups: 0}
