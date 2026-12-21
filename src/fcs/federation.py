@@ -22,6 +22,8 @@ class ClientUpdate:
     state: StateDict
     num_examples: int
     mean_training_loss: float
+    loss_squared_sum: float | None = None
+    loss_observations: int = 0
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,7 @@ def train_client(
     shuffle_seed: int,
     dataloader_num_workers: int = 0,
     model_factory: Callable[[], nn.Module] = create_model,
+    collect_loss_second_moment: bool = False,
 ) -> ClientUpdate:
     if len(dataset) == 0:
         raise ValueError(f"Client {client_id} has no training examples")
@@ -66,6 +69,7 @@ def train_client(
     )
     total_loss = 0.0
     examples_seen = 0
+    loss_squared_sum = 0.0
     model.train()
     for _ in range(local_epochs):
         for inputs, targets in loader:
@@ -79,11 +83,22 @@ def train_client(
             optimizer.step()
             batch_examples = int(targets.shape[0])
             total_loss += float(loss.detach().cpu()) * batch_examples
+            if collect_loss_second_moment:
+                # Keep the optimization expression above unchanged.  This second
+                # source-required statistic is observational only.
+                per_example = nn.functional.cross_entropy(
+                    logits.detach(), targets, reduction="none"
+                ).double()
+                loss_squared_sum += float(torch.sum(per_example * per_example).cpu())
             examples_seen += batch_examples
     state = clone_state(model.state_dict())
     if not all(torch.isfinite(value).all() for value in state.values()):
         raise RuntimeError(f"Non-finite parameters for client {client_id}")
-    return ClientUpdate(client_id, state, len(dataset), total_loss / examples_seen)
+    return ClientUpdate(
+        client_id, state, len(dataset), total_loss / examples_seen,
+        loss_squared_sum if collect_loss_second_moment else None,
+        examples_seen if collect_loss_second_moment else 0,
+    )
 
 
 def weighted_average(updates: Sequence[ClientUpdate]) -> StateDict:

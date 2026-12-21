@@ -13,11 +13,15 @@ VALID_ESTIMATOR_STATUSES = (
     "success",
     "availability_failed",
     "controlled_completion_failed",
+    "deadline_missed",
+    "dropout",
 )
 ATTEMPT_STATUSES = (
     "success",
     "availability_failed",
     "controlled_completion_failed",
+    "deadline_missed",
+    "dropout",
     "training_failed",
 )
 NON_ATTEMPT_STATUSES = (
