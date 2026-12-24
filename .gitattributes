@@ -1,0 +1,3 @@
+# Hash-checked manifests must keep LF endings on every platform.
+data/**/*.json text eol=lf
+*.npz binary

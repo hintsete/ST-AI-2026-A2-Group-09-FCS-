@@ -35,3 +35,8 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+
+# Revision study: prepared data and raw runs stay local
+/experimental-revision/data/
+/experimental-revision/results/
+/experimental-revision/kaggle/*.zip

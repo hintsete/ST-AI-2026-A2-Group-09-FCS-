@@ -28,6 +28,7 @@ from .partitioning import load_revision_partition
 from .deadlines import DeadlineConfig, calibrate_probe
 from .dropout import ControlledTierDropout
 from .training_runtime import _partition_dataset
+from .femnist_evaluation_statistics import _rankdata, exact_wilcoxon as _exact_wilcoxon
 from .evaluation_methods import BASELINES, LABELS, _run_baseline, _run_row
 from .calibration import _class_diagnostic_factory
 from .rounds import model_payload_bytes
@@ -294,36 +295,6 @@ def _verified_complete(run_dir: Path, identity: Mapping[str, Any]) -> bool:
                                 for name, digest in hashes.items())
 
 
-def _rankdata(values: np.ndarray) -> np.ndarray:
-    order = np.argsort(values, kind="mergesort")
-    ranks = np.empty(len(values), dtype=float)
-    start = 0
-    while start < len(values):
-        end = start + 1
-        while end < len(values) and values[order[end]] == values[order[start]]:
-            end += 1
-        ranks[order[start:end]] = (start + 1 + end) / 2
-        start = end
-    return ranks
-
-
-def _exact_wilcoxon(differences: list[float], tolerance: float) -> dict[str, Any]:
-    nonzero = np.asarray([value for value in differences if abs(value) > tolerance], dtype=float)
-    if not len(nonzero):
-        return {"p_two_sided": 1.0, "zero_pairs": len(differences), "nonzero_pairs": 0,
-                "handling": "all differences within tie tolerance"}
-    ranks = _rankdata(np.abs(nonzero))
-    observed = abs(float(np.sum(ranks * np.sign(nonzero))))
-    totals = []
-    for mask in range(1 << len(nonzero)):
-        signs = np.asarray([1 if mask & (1 << index) else -1 for index in range(len(nonzero))])
-        totals.append(abs(float(ranks @ signs)))
-    p = sum(value >= observed - 1e-12 for value in totals) / len(totals)
-    return {"p_two_sided": p, "zero_pairs": len(differences) - len(nonzero),
-            "nonzero_pairs": len(nonzero), "absolute_signed_rank_sum": observed,
-            "handling": "exact sign enumeration; average ranks for tied magnitudes"}
-
-
 def _paired_stats(left: list[float], right: list[float], *, tolerance: float,
                   resamples: int, seed: int) -> dict[str, Any]:
     differences = np.asarray(left, dtype=float) - np.asarray(right, dtype=float)
@@ -358,9 +329,11 @@ def _analysis(completed: list[dict[str, Any]], config: Mapping[str, Any]) -> dic
                 row["run"]["replicate"], row["run"]["method"]): row["summary"]
                for row in completed}
     families: dict[str, list[dict[str, Any]]] = {"learning": [], "fairness_deadline": [], "ablation": []}
+    # Every configured paired block enters the tests (an earlier release read only blocks 1-8).
+    replicates = [int(block["replicate"]) for block in config["seed_blocks"]]
     def add(family, alpha, delta, left, right, endpoint, getter, direction):
         pairs = [(indexed.get((alpha, delta, replicate, left)), indexed.get((alpha, delta, replicate, right)))
-                 for replicate in range(1, 9)]
+                 for replicate in replicates]
         if not all(a is not None and b is not None and getter(a) is not None and getter(b) is not None
                    for a, b in pairs):
             return
@@ -399,7 +372,8 @@ def _analysis(completed: list[dict[str, Any]], config: Mapping[str, Any]) -> dic
         _holm(records, planned[name])
     return {"families": families, "planned_hypotheses": planned,
             "available_hypotheses": {key: len(value) for key, value in families.items()},
-            "wilcoxon_minimum_two_sided_p_with_8_nonzero_pairs": 0.0078125,
+            "paired_blocks": len(replicates),
+            "wilcoxon_minimum_two_sided_p_all_pairs_nonzero": 2.0 / 2 ** len(replicates),
             "multiplicity_note": "Holm families are applied across all six conditions; absent pairs remain explicitly unavailable."}
 
 

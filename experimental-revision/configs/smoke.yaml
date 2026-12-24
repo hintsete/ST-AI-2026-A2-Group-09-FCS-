@@ -1,0 +1,13 @@
+# Synthetic images; checks the software only. Never report these numbers.
+study_id: smoke
+output_root: experimental-revision/results/smoke
+tasks: {synthetic: {learning_rate: 0.1}}
+methods: [random, fedcs, oort, powd, fedfair3, fedfair3_eq5, fedcsga, rbcsf, longfed, divfl, greedy, ga, row_a, row_b, row_c]
+alphas: [0.5]
+partitions: [901, 902]
+clients: 140   # enough clients online for the methods to choose differently
+clients_per_round: 3
+rounds: 12
+round_seconds: 3600
+minimum_client_examples: 8
+test_last_rounds: 2

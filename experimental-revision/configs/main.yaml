@@ -1,0 +1,14 @@
+# PROPOSED main study: 2 datasets x 2 alphas x 20 partitions x 11 methods = 880 runs.
+# learning_rate and request_rate must be fixed from the pilot before any run here.
+study_id: main
+ready: false   # set to true only after the pilot has fixed learning_rate and request_rate
+output_root: experimental-revision/results/main
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga]
+alphas: [0.1, 0.5]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]

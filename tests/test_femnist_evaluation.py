@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from fcs.femnist_evaluation import (
-    _digest, _exact_wilcoxon, _plan_identity, _sustained, aggregate, build_plan, initialize_root,
+    _analysis, _digest, _exact_wilcoxon, _plan_identity, _sustained, aggregate, build_plan, initialize_root,
     load_config,
 )
 from fcs.reproducibility import sha256_file, write_json
@@ -81,3 +81,17 @@ def test_aggregation_accepts_only_hash_verified_completion(tmp_path):
     (run / "metrics.jsonl").write_text("tampered\n")
     result = json.loads(aggregate(root).read_text())
     assert result["complete"] == 0 and result["partial"]
+
+
+def test_analysis_uses_all_twenty_blocks():
+    config = {**load_config(CONFIG), "bootstrap_resamples": 50}
+    completed = [{"run": run, "summary": {
+        "restricted_rounds_to_target": 48, "nonempty_round_overrun_rate": 0.0,
+        "jain_accepted_count_all_50": 0.5 + 0.001 * run["replicate"] * (run["method"] == "row_d"),
+        "final_validation": {"sample_weighted_accuracy": 0.05},
+    }} for run in build_plan(config)]
+    result = _analysis(completed, config)
+    record = next(r for r in result["families"]["fairness_deadline"]
+                  if r["endpoint"] == "jain_accepted_count_all_50")
+    assert record["pairs"] == 20
+    assert record["wilcoxon"]["p_two_sided"] == pytest.approx(2 / 2**20)

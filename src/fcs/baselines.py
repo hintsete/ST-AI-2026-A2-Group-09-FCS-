@@ -53,6 +53,7 @@ class PolicyFeedback:
     duration_seconds: float
     loss_squared_sum: float | None = None
     loss_observations: int = 0
+    mean_loss: float | None = None
 
     @property
     def rms_loss(self) -> float | None:
@@ -230,6 +231,10 @@ class OortArm:
 
 class OortPolicy(BaselinePolicy):
     policy_name = "OORT_FEDSCALE_PORT"
+    # The published study skipped explored clients whose stored reward was zero, so
+    # a client whose whole round failed could never be exploited again. FedScale
+    # scores every client with count > 0; the revision subclass turns this off.
+    require_positive_reward = True
 
     def __init__(self, population, seed, *, exploration=0.9, exploration_decay=0.98,
                  exploration_min=0.3, round_threshold=30.0, round_penalty=2.0,
@@ -289,7 +294,8 @@ class OortPolicy(BaselinePolicy):
         durations = sorted(arm.duration for arm in self.arms.values())
         index = min(int(len(durations) * self.round_threshold / 100), len(durations) - 1)
         preferred = durations[index] if self.round_threshold < 100 else math.inf
-        played = [key for key in ids if self.arms[key].count > 0 and self.arms[key].reward > 0]
+        played = [key for key in ids if self.arms[key].count > 0
+                  and (self.arms[key].reward > 0 or not self.require_positive_reward)]
         rewards = sorted(self.arms[key].reward for key in played)
         clip = rewards[min(int(len(rewards) * self.clip_bound), len(rewards)-1)] if rewards else 1.0
         low = rewards[0] * .999 if rewards else 0.0
@@ -314,6 +320,8 @@ class OortPolicy(BaselinePolicy):
             cutoff = scores[ranked[cutoff_index]] * self.cut_off_util
             pool = [key for key in ranked if scores[key] >= cutoff]
             weights = np.asarray([scores[key] for key in pool], dtype=np.float64)
+            if not self.require_positive_reward:
+                weights = np.maximum(weights, 1e-12)
             weights = weights / weights.sum()
             exploit = list(rng.choice(pool, size=exploit_len, replace=False, p=weights))
         unexplored = [key for key in ids if key in self.unexplored and key not in exploit]
@@ -330,7 +338,7 @@ class OortPolicy(BaselinePolicy):
             weights = weights / weights.sum()
             explore = list(rng.choice(window, size=min(explore_len, len(window)), replace=False, p=weights))
         # The pinned author selector returns exploration clients first.
-        proposal = tuple(explore + exploit)
+        proposal = self._complete_proposal(tuple(explore + exploit), scores, init_scores)
         self._last_exploit, self._last_explore = tuple(exploit), tuple(explore)
         return adapt_native_proposal(
             self.policy_name, proposal, candidates, deadline, metadata_seconds,
@@ -338,6 +346,9 @@ class OortPolicy(BaselinePolicy):
              "exploration": self.exploration, "exploit": exploit, "explore": explore,
              "round_threshold": self.round_threshold},
         )
+
+    def _complete_proposal(self, native, scores, init_scores):
+        return native
 
     def receive_feedback(self, round_id, feedback):
         accepted_rewards = []
@@ -393,6 +404,9 @@ class PowerOfChoicePolicy(BaselinePolicy):
         self.d_multiplier = d_multiplier
         self._report_targets: dict[int, tuple[str, ...]] = {}
 
+    def _proposal_limit(self, deadline):
+        return deadline.client_count_limit
+
     def declare_reports(self, round_id, available, k):
         ids = sorted(set(available))
         d = min(self.d_multiplier * k, len(ids))
@@ -415,7 +429,7 @@ class PowerOfChoicePolicy(BaselinePolicy):
             if key in candidates and value is not None and math.isfinite(value) and value >= 0:
                 valid.append((-float(value), position, key))
         valid.sort()
-        proposal = tuple(key for _, _, key in valid[:deadline.client_count_limit])
+        proposal = tuple(key for _, _, key in valid[:self._proposal_limit(deadline)])
         return adapt_native_proposal(
             self.policy_name, proposal, candidates, deadline, metadata_seconds,
             {"d": len(targets), "candidate_sample": list(targets),
@@ -440,6 +454,14 @@ class FedFair3SelectionPolicy(BaselinePolicy):
         self.rms_loss = {key: cold_start_rms for key in self.population}
         self.invitations = {key: 0 for key in self.population}
 
+    gamma_resolution = "one iff client has a prior dispatched invitation"
+
+    def _prioritised(self, client):
+        return self.invitations[client] > 0
+
+    def _proposal_size(self, deadline, candidate_count):
+        return min(deadline.client_count_limit, candidate_count)
+
     def prepare_selection(self, round_id, candidates, reports, deadline, metadata_seconds):
         utility = {}
         preferred = deadline.service_deadline_seconds
@@ -452,10 +474,10 @@ class FedFair3SelectionPolicy(BaselinePolicy):
                 energy_proxy = 1.0
                 round_duration = max(item.duration, 1e-12)
                 resource_priority = compute_power * item.num_examples / (energy_proxy * round_duration)
-                factor = resource_priority if self.invitations[key] > 0 else 1.0
+                factor = resource_priority if self._prioritised(key) else 1.0
             utility[key] = base * factor
         ids = sorted(utility)
-        k = min(deadline.client_count_limit, len(ids))
+        k = self._proposal_size(deadline, len(ids))
         proposal: tuple[str, ...] = ()
         probabilities = {}
         if k:
@@ -470,7 +492,7 @@ class FedFair3SelectionPolicy(BaselinePolicy):
             self.policy_name, proposal, candidates, deadline, metadata_seconds,
             {"utility": utility, "probability": probabilities, "beta": self.beta,
              "aggregation_deviation": "paper q-fair weights omitted; shared accepted-only FedAvg retained",
-             "gamma_resolution": "one iff client has a prior dispatched invitation"},
+             "gamma_resolution": self.gamma_resolution},
         )
 
     def receive_feedback(self, round_id, feedback):
