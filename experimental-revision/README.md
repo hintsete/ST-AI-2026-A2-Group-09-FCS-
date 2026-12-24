@@ -3,8 +3,8 @@
 New experiments for the pre-submission review. The published 50-client study and its results are unchanged.
 Code: `src/fcs/revision/`. Every choice that departs from a source paper: [ADAPTATIONS.md](ADAPTATIONS.md).
 
-**Short study for the 26 December 2026 deadline: 396 runs of 100 rounds, see [MAIN_SHORT_KAGGLE.md](MAIN_SHORT_KAGGLE.md).**
-The setup below is the full plan.
+**The full plan below is the study being run: see [MAIN_KAGGLE.md](MAIN_KAGGLE.md).** The pilot took under a minute per run, so the
+shorter fallback ([MAIN_SHORT_KAGGLE.md](MAIN_SHORT_KAGGLE.md)) is not needed and stays locked.
 
 **Status: software only. No result in this folder may be reported until the pilot and main runs are done.**
 
