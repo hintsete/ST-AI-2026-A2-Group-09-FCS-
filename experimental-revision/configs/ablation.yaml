@@ -1,0 +1,16 @@
+# Follow-up to main.yaml at alpha 0.1: which part of the method helps, and is genetic search needed?
+# New runs: row_a, row_b, row_c, greedy_cost = 4 methods x 2 datasets x 20 partitions = 160.
+# greedy and ga exist in the main study. Partition 1 repeats them (4 runs) to prove that this code gives the same
+# results; all 80 are repeated only if that check fails (see src/fcs/revision/ablation.py).
+study_id: ablation
+ready: true
+output_root: experimental-revision/results/ablation
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1, expect_data: 943cd88a51ed}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [row_a, row_b, row_c, greedy_cost, greedy, ga]
+alphas: [0.1]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]

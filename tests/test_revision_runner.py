@@ -8,7 +8,7 @@ from torch.nn import functional as F
 
 from fcs.dropout import ControlledTierDropout
 from fcs.femnist_evaluation_statistics import exact_wilcoxon
-from fcs.revision import analyse, pilot, run
+from fcs.revision import ablation, analyse, pilot, run
 from fcs.revision.environment import VariableUploadEnvironment, tiered_dropout, verify_traces
 from fcs.revision.tasks import Learner, dirichlet_partition, load_task
 
@@ -215,3 +215,33 @@ def test_main_size_blocks(alpha):
         seen.add(block.partition.sha256)
         phones.add(tuple(c.availability_source_id for c in profiles))
     assert len(seen) == len(phones) == 3
+
+
+def test_ablation_plan_repeat_check_and_analysis(tmp_path):
+    follow, main = (run.load_study(pilot.CONFIGS / f"{n}.yaml") for n in ("ablation", "main"))
+    assert run.setting_conflicts(follow, main) == []
+    planned = run.plan(follow)
+    assert len([r for r in planned if r["method"] not in ablation.REPEATED]) == 160 and len(planned) == 240
+    stored = json.loads(ablation.REFERENCE.read_text(encoding="utf-8"))
+    assert set(stored) == {r["run_id"] for r in planned if r["partition"] == 1 and r["method"] in ablation.REPEATED}
+    assert set(stored) <= {r["run_id"] for r in run.plan(main)}
+
+    old = study(tmp_path / "main", methods=["greedy", "ga"], partitions=[1, 2], rounds=3)
+    new = study(tmp_path / "new", methods=["row_a", "row_b", "row_c", "greedy_cost", "greedy", "ga"],
+                partitions=[1, 2], rounds=3)
+    run.execute(old, run.plan(old), CPU, None)
+    todo = [r for r in run.plan(new) if r["method"] not in ablation.REPEATED or r["partition"] == 1]
+    run.execute(new, todo, CPU, None)
+    repeats = [r["run_id"] for r in todo if r["method"] in ablation.REPEATED]
+    reference = {i: ablation.fingerprint(tmp_path / "main" / "runs" / i) for i in repeats}
+    assert ablation.differences(new, reference) == []
+    rows, source = ablation.collect(new, old, reference)
+    assert "matched exactly" in source and len(rows) == 6 * 2
+    records = ablation.contrasts(rows)
+    assert {r["part"] for r in records} == {c[0] for c in ablation.CONTRASTS} and all(r["pairs"] == 2 for r in records)
+
+    changed = {k: {**v, "schedule_sha256": "0"} for k, v in reference.items()}
+    with pytest.raises(RuntimeError, match="cannot be reused"):
+        ablation.collect(new, old, changed)
+    run.execute(new, run.plan(new), CPU, None)
+    assert "repeated in this study" in ablation.collect(new, old, changed)[1]

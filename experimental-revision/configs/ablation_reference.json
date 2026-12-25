@@ -1,0 +1,22 @@
+{
+  "cifar10-moderate-a0.1-p001-greedy": {
+    "schedule_sha256": "242d63242b3aaaea1f355578bd07de242515f3215b53b39da6a735159e5664e5",
+    "test_accuracy": 0.42580999999999997,
+    "jain_accepted": 0.1730685839508754
+  },
+  "cifar10-moderate-a0.1-p001-ga": {
+    "schedule_sha256": "e33be6e3796f6e358298e530bcae3ff1e1ff119ceaed43231320e256f503eab9",
+    "test_accuracy": 0.43759000000000003,
+    "jain_accepted": 0.17031356269045622
+  },
+  "femnist-moderate-a0.1-p001-greedy": {
+    "schedule_sha256": "3898a73f5804cab4306a89c30cc834a8ea6f6e1bf53ec73070562e7861ee20cc",
+    "test_accuracy": 0.3232802145787315,
+    "jain_accepted": 0.16470727421403344
+  },
+  "femnist-moderate-a0.1-p001-ga": {
+    "schedule_sha256": "e600e437b5e096cc9da89b6762ead935263689b757dcd5c5b2da17a61ac198bf",
+    "test_accuracy": 0.5254338908172925,
+    "jain_accepted": 0.15720482126982158
+  }
+}

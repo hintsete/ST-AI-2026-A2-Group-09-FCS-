@@ -106,7 +106,8 @@ class GroupProblem:
             removed += 1
         return tuple(members), removed
 
-    def greedy(self) -> Scored:
+    def greedy(self, per_second: bool = False) -> Scored:
+        """Largest gain first; ``per_second`` divides each gain by the client's upload time."""
         group: Group = ()
         covered = np.zeros(self.n)
         while len(group) < self.limit:
@@ -117,7 +118,11 @@ class GroupProblem:
                 if i in group:
                     continue
                 gain = self.weight * (float(gains[i]) - base) + self.queue_service[i]
-                if gain <= TOLERANCE or (best is not None and -gain > best[0]):
+                if gain <= TOLERANCE:
+                    continue
+                if per_second:
+                    gain /= self.upload[i] + 1e-12
+                if best is not None and -gain > best[0]:
                     continue
                 candidate = tuple(sorted((*group, i)))
                 if not self.feasible(candidate):

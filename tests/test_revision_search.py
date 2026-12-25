@@ -57,6 +57,15 @@ def test_matches_published_archive_over_rounds():
         assert {g for g, _ in new_archive.entries} == {e.group for e in old_archive.entries}
 
 
+def test_greedy_per_second_prefers_several_fast_clients():
+    # One slow, slightly more valuable client fills the window; three fast ones also fit it.
+    config = DeadlineConfig(3600, 1000.0, 3.0, 0.74, 4)
+    problem = GroupProblem(("a", "b", "c", "d"), np.eye(4), [3.0, 1.0, 1.0, 1.0], [0.5] * 4,
+                           [0.1] * 4, [2.9, 1.0, 1.0, 1.0], config, 0.0, 1.0)
+    assert problem.greedy().group == (0,)
+    assert problem.greedy(per_second=True).group == (1, 2, 3)
+
+
 def test_exact_and_never_worse_than_greedy():
     for seed in range(5):
         old, new = problem_pair(seed, 10)

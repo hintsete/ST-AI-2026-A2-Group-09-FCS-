@@ -345,8 +345,9 @@ class LongFedPolicy(GradientPolicy):
 class AcceptedQueuePolicy(GradientPolicy):
     """The proposed scheduler: capacity-limited queues plus gradient coverage.
 
-    ``search`` is "greedy" (the start group only) or "ga". Every other part is
-    shared, so greedy-only and GA differ in nothing else.
+    ``search`` is "greedy" (the start group only), "greedy_per_second" (gain per
+    second of upload, so slow clients do not crowd out several fast ones) or "ga".
+    Every other part is shared, so these arms differ in nothing else.
     """
     policy_name = "ACCEPTED_QUEUE_COVERAGE"
 
@@ -354,7 +355,7 @@ class AcceptedQueuePolicy(GradientPolicy):
                  request_rate=0.1, coverage_weight=1.0, reference_seed=0, estimator_p0=0.5,
                  estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128):
         super().__init__(population, seed)
-        if search not in ("greedy", "ga") or credit not in ("accepted", "selection"):
+        if search not in ("greedy", "greedy_per_second", "ga") or credit not in ("accepted", "selection"):
             raise ValueError("unknown search or credit mode")
         self.search, self.credit = search, credit
         base = search_config or SearchConfig()
@@ -408,8 +409,8 @@ class AcceptedQueuePolicy(GradientPolicy):
             ids, similarity_matrix(vectors), self.queue[at], self.acceptance[at],
             [candidates[k].compute_seconds for k in ids], [candidates[k].upload_seconds for k in ids],
             deadline, metadata_seconds, self.coverage_weight)
-        if self.search == "greedy":
-            chosen = problem.greedy()
+        if self.search != "ga":
+            chosen = problem.greedy(per_second=self.search == "greedy_per_second")
             audit = {"final_fitness": chosen.fitness}
         else:
             result = genetic_search(problem, self.search_config, seed=self.seed, round_id=round_id,
@@ -436,6 +437,7 @@ LABELS = {
     "rbcsf": "RBCS-F", "longfed": "LongFed", "divfl": "DivFL",
     "greedy": "Greedy only (ours, no GA)", "ga": "Full method (ours, GA + archive)",
     "row_a": "GA, invitation credit", "row_b": "GA, accepted credit", "row_c": "GA + repair",
+    "greedy_cost": "Greedy by gain per upload second",
 }
 OWN = {
     "greedy": dict(search="greedy"),
@@ -443,6 +445,7 @@ OWN = {
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
     "row_b": dict(search="ga", repair=False, memory=False),
     "row_c": dict(search="ga", memory=False),
+    "greedy_cost": dict(search="greedy_per_second"),
 }
 SIMPLE = {
     "random": RandomFeasiblePolicy, "fedcs": FedCSPolicy, "oort": CorrectedOort,
