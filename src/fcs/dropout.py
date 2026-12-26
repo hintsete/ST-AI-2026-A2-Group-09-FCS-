@@ -23,15 +23,18 @@ class ControlledTierDropout:
         cls, client_ids: Sequence[str], *, delta: float, assignment_seed: int, outcome_seed: int
     ) -> "ControlledTierDropout":
         ids = tuple(sorted(client_ids))
-        if len(ids) != 50:
-            raise ValueError("controlled 17/16/17 dropout requires exactly 50 clients")
+        if not ids or len(set(ids)) != len(ids):
+            raise ValueError("controlled dropout requires a nonempty population with unique IDs")
         if not 0 <= delta <= 2 / 3:
             raise ValueError("delta must keep all tier probabilities in [0,1]")
         shuffled = list(ids)
         np.random.default_rng(keyed_seed("revision-dropout-tier-assignment", assignment_seed)).shuffle(shuffled)
-        tiers = {client: "low" for client in shuffled[:17]}
-        tiers.update({client: "medium" for client in shuffled[17:33]})
-        tiers.update({client: "high" for client in shuffled[33:]})
+        # Equal tails preserve the population mean and the original 17/16/17 split.
+        tail = (len(ids) + 1) // 3
+        middle_end = len(ids) - tail
+        tiers = {client: "low" for client in shuffled[:tail]}
+        tiers.update({client: "medium" for client in shuffled[tail:middle_end]})
+        tiers.update({client: "high" for client in shuffled[middle_end:]})
         return cls(ids, delta, assignment_seed, outcome_seed, tiers)
 
     def probability(self, client_id: str) -> float:

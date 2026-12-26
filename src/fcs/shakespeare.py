@@ -71,7 +71,7 @@ def _splits(rows):
     return result
 
 
-def prepare_shakespeare(raw_dir: Path, output: Path) -> Path:
+def prepare_shakespeare(raw_dir: Path, output: Path, *, cohort_size: int = COHORT_SIZE) -> Path:
     from pyarrow import compute, parquet, array
 
     if output.exists():
@@ -86,7 +86,9 @@ def prepare_shakespeare(raw_dir: Path, output: Path) -> Path:
         for batch in parquet.ParquetFile(shard).iter_batches(columns=["character_id"]):
             counts.update(batch.column(0).to_pylist())
     eligible = sorted(client for client, count in counts.items() if count >= 900)
-    cohort = sorted(np.random.default_rng(COHORT_SEED).choice(eligible, COHORT_SIZE, replace=False).tolist())
+    if not 1 <= cohort_size <= len(eligible):
+        raise ValueError(f"Shakespeare cohort size must be between 1 and {len(eligible)}")
+    cohort = sorted(np.random.default_rng(COHORT_SEED).choice(eligible, cohort_size, replace=False).tolist())
     ids = array(cohort)
     records = defaultdict(list)
     for shard in shards:
@@ -143,7 +145,7 @@ def prepare_shakespeare(raw_dir: Path, output: Path) -> Path:
 
 
 class PreparedShakespeare:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, include_test: bool = True):
         manifest_path = root / "manifest.json"
         self.manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.manifest_sha256 = sha256_file(manifest_path)
@@ -165,6 +167,8 @@ class PreparedShakespeare:
                     mask = (clients == i) & (splits == j)
                     if not mask.any():
                         raise ValueError(f"No Shakespeare {split} examples for {client}")
+                    if split == "test" and not include_test:
+                        continue
                     self.datasets[client, split] = TensorDataset(inputs[mask], labels[mask])
 
     def dataset(self, client: str, split: str) -> TensorDataset:

@@ -38,9 +38,9 @@ def _canonical_hash(value: Any) -> str:
 class RevisionShakespeareData:
     """Prepared natural-role data plus immutable global example arrays."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, include_test: bool = True):
         self.root = root.resolve()
-        self.prepared = PreparedShakespeare(self.root)
+        self.prepared = PreparedShakespeare(self.root, include_test=include_test)
         with np.load(self.root / "examples.npz", allow_pickle=False) as arrays:
             self.contexts = arrays["contexts"].astype(np.int64, copy=True)
             self.targets = arrays["targets"].astype(np.int64, copy=True)

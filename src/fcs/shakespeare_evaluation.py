@@ -22,9 +22,10 @@ from .environment import PublishedReplayEnvironment
 from .federation import evaluate_clients
 from .reproducibility import sha256_file, write_json
 from .evaluation_config import software_versions, source_identity
-from .deadlines import ProbeCalibration
-from .femnist_evaluation import _digest, _rankdata
+from .deadlines import PostDispatchTiming, ProbeCalibration
+from .femnist_evaluation import _analysis as _shared_analysis, _digest, _experiment_fields, _rankdata, _study_methods, build_plan
 from .evaluation_methods import BASELINES
+from .extended_baselines import EXTENDED_POLICIES
 from .shakespeare_data import RevisionShakespeareData, load_shakespeare_partition
 from .shakespeare_runtime import _phase_config, _run_method, _text_workload
 from .shakespeare import ShakespeareCNN
@@ -86,36 +87,13 @@ def load_config(path: Path) -> dict[str, Any]:
     return value
 
 
-def build_plan(config: Mapping[str, Any], *, smoke: bool = False) -> list[dict[str, Any]]:
-    if smoke:
-        specs = [(float(config["smoke"]["alpha"]), float(config["smoke"]["dropout_mean"]),
-                  config["smoke"]["seeds"], int(config["smoke"]["opportunities"]))]
-    else:
-        specs = [(float(alpha), float(delta), block, int(config["horizon_opportunities"]))
-                 for alpha in config["alphas"] for delta in config["dropout_means"]
-                 for block in config["seed_blocks"]]
-    plan = []
-    for alpha, delta, block, rounds in specs:
-        for method in METHODS:
-            policy_key = method if method in BASELINES else "row_shared"
-            run_id = f"rep{int(block['replicate']):02d}-a{int(alpha * 10):02d}-d{int(delta * 10):02d}-{method}"
-            plan.append({
-                "run_id": run_id, "replicate": int(block["replicate"]), "alpha": alpha,
-                "dropout_mean": delta, "method": method, "rounds": rounds,
-                "test_evaluation": False if smoke else True,
-                "seeds": {**block, "policy": int(block[policy_key])},
-                "partition_dir": config["partitions"][str(alpha)],
-            })
-    return plan
-
-
 def _source_hashes() -> dict[str, str]:
     names = (
         "federation.py", "gradient_coverage.py", "target_accounting.py",
-        "baselines.py", "capacity_reference.py", "deadlines.py",
+        "baselines.py", "extended_baselines.py", "capacity_reference.py", "deadlines.py",
         "direct_ga.py", "dropout.py", "training_runtime.py",
         "evaluation_methods.py", "direct_scheduler.py", "shakespeare_data.py",
-        "shakespeare_runtime.py", "shakespeare_evaluation.py", "shakespeare.py",
+        "shakespeare_runtime.py", "shakespeare_evaluation.py", "shakespeare.py", "femnist_evaluation.py",
     )
     root = Path(__file__).resolve().parent
     return {name: sha256_file(root / name) for name in names}
@@ -137,6 +115,7 @@ def _data_identity(config: Mapping[str, Any]) -> dict[str, Any]:
 def _plan_identity(config: Mapping[str, Any], plan: list[dict[str, Any]], smoke: bool) -> dict[str, Any]:
     return {
         "study_id": config["study_id"], "smoke": smoke,
+        **_experiment_fields(plan),
         "configuration_sha256": _digest(config), "plan_sha256": _digest(plan),
         "source_sha256": _source_hashes(), "data_identity": _data_identity(config),
         "expected_runs": len(plan), "expected_method_opportunities": sum(run["rounds"] for run in plan),
@@ -219,6 +198,9 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
     data = RevisionShakespeareData(Path(config["prepared_dir"]))
     partition = load_shakespeare_partition(Path(spec["partition_dir"]), data)
     run_raw = dict(config)
+    stress = spec.get("deadline_pressure")
+    if stress:
+        run_raw.update({key: stress[key] for key in ("service_deadline_seconds", "upload_window_seconds")})
     run_raw.update({
         "controlled_dropout_delta": float(spec["dropout_mean"]),
         "partition_alpha05_dir": str(spec["partition_dir"]),
@@ -229,7 +211,9 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
         run_raw, rounds=int(spec["rounds"]), seeds=spec["seeds"],
         full_batch_seconds=float(config["full_update_reference_batch_seconds"]),
         forward_seconds=float(config["forward_report_reference_batch_seconds"]),
-        method_order=list(METHODS))
+        method_order=list(_study_methods(greedy_ablation=spec.get("greedy_ablation"),
+                                        extended_baselines=spec.get("extended_baselines"),
+                                        deadline_pressure=bool(stress))))
     # The generic helper consumes this condition-specific setting.
     object.__setattr__(cfg, "controlled_dropout_delta", float(spec["dropout_mean"]))
     calibration = _probe_calibration(config)
@@ -253,7 +237,8 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
             method=spec["method"], config=cfg, raw=dict(config), root=output.parent,
             data=data, partition=partition, calibration=calibration,
             report_payload=int(config["probe_payload_bytes"]), output_override=output,
-            final_state_callback=finalize)
+            final_state_callback=finalize,
+            post_dispatch_timing=PostDispatchTiming(**stress["timing"]) if stress else None)
     records = [json.loads(line) for line in (output / "metrics.jsonl").read_text().splitlines()]
     accepted_clients = [client for client, count in summary["accepted_counts"].items() if count]
     summary["unique_accepted_training_examples"] = int(sum(
@@ -271,7 +256,7 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
     summary["modeled_service_seconds_total"] = float(sum(
         float(record.get("realized_completion_seconds", 0.0)) for record in records))
     summary["simulated_opportunity_seconds_total"] = float(spec["rounds"] * cfg.opportunity_period_seconds)
-    if spec["method"] not in BASELINES:
+    if spec["method"] not in BASELINES and spec["method"] not in EXTENDED_POLICIES:
         feasible = sum(int(record["plan"]["ga"]["feasible_proposal_requests"]) for record in records)
         infeasible = sum(int(record["plan"]["ga"]["infeasible_proposal_requests"]) for record in records)
         summary["ga_feasible_offspring_yield"] = feasible / (feasible + infeasible) if feasible + infeasible else None
@@ -310,13 +295,20 @@ def _verified_complete(run_dir: Path, identity: Mapping[str, Any]) -> bool:
                                 for name, digest in hashes.items())
 
 
-def execute(config_path: Path, *, smoke: bool, resume: bool, limit: int | None = None) -> Path:
+def execute(config_path: Path, *, smoke: bool, resume: bool, limit: int | None = None,
+            output_root: Path | None = None, greedy_ablation: bool = False,
+            extended_baselines: bool = False) -> Path:
     config = load_config(config_path)
     support = audit_replay_support(config)
     if not support["all_mappings_useful_at_48"]:
         raise RuntimeError("48-opportunity replay support gate failed; final execution blocked")
-    plan = build_plan(config, smoke=smoke)
-    root = Path(config["smoke_output_root"] if smoke else config["output_root"]).resolve()
+    plan = build_plan(config, smoke=smoke, greedy_ablation=greedy_ablation, extended_baselines=extended_baselines)
+    configured_root = Path(config["smoke_output_root"] if smoke else config["output_root"])
+    if greedy_ablation:
+        configured_root = configured_root.with_name(configured_root.name + "-greedy-ablation")
+    if extended_baselines:
+        configured_root = configured_root.with_name(configured_root.name + "-extended-baselines")
+    root = (output_root if output_root is not None else configured_root).resolve()
     initialize_root(root, config_path, config, plan, smoke, resume)
     torch.set_num_threads(config["intraop_threads"])
     torch.set_num_interop_threads(config["interop_threads"])
@@ -480,11 +472,17 @@ def aggregate(root: Path) -> Path:
             status = json.loads((run_dir / "status.json").read_text()) if (run_dir / "status.json").exists() else {"status": "pending"}
             incomplete.append({"run": spec, "status": status})
     config = manifest["configuration"]
+    smoke = manifest["plan_identity"]["smoke"]
+    paired_analysis = None
+    if manifest["plan_identity"].get("experiment"):
+        paired_analysis = _shared_analysis(complete, config, plan_document["runs"], descriptive_only=smoke)
+    elif not smoke:
+        paired_analysis = _analysis(complete, config)
     result = {
         "plan_identity": manifest["plan_identity"], "complete": len(complete),
         "expected": len(plan_document["runs"]), "partial": bool(incomplete),
         "completed_runs": complete, "incomplete_runs": incomplete,
-        "paired_analysis": _analysis(complete, config) if not manifest["plan_identity"]["smoke"] else None,
+        "paired_analysis": paired_analysis,
     }
     path = root / "aggregation.json"
     write_json(path, result)
@@ -501,17 +499,26 @@ def main() -> None:
     action.add_argument("--aggregate", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--output-root", type=Path, help="save smoke or full runs in this directory")
+    study = parser.add_mutually_exclusive_group()
+    study.add_argument("--greedy-ablation", action="store_true", help="run the five shared-objective ablation arms")
+    study.add_argument("--extended-baselines", action="store_true", help="compare the additional baseline adapters")
     args = parser.parse_args()
+    if args.output_root is not None and not (args.smoke or args.execute):
+        parser.error("--output-root requires --smoke or --execute")
     config_path = args.config.resolve()
     config = load_config(config_path)
     if args.aggregate:
         print(json.dumps({"aggregation": str(aggregate(args.aggregate))}, indent=2)); return
     smoke = bool(args.smoke)
-    plan = build_plan(config, smoke=smoke)
+    plan = build_plan(config, smoke=smoke, greedy_ablation=args.greedy_ablation,
+                      extended_baselines=args.extended_baselines)
     if args.plan:
         print(json.dumps({"identity": _plan_identity(config, plan, smoke), "runs": plan,
                           "replay_support": audit_replay_support(config)}, indent=2)); return
-    root = execute(config_path, smoke=smoke, resume=args.resume, limit=args.limit)
+    root = execute(config_path, smoke=smoke, resume=args.resume, limit=args.limit,
+                   output_root=args.output_root, greedy_ablation=args.greedy_ablation,
+                   extended_baselines=args.extended_baselines)
     print(json.dumps({"output_root": str(root), "aggregation": str(root / "aggregation.json")}, indent=2))
 
 

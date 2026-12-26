@@ -10,7 +10,7 @@ import math
 import resource
 import time
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
@@ -28,14 +28,15 @@ from .gradient_coverage import build_similarity, collect_gradient_probe, model_s
 from .model import create_model
 from .reproducibility import keyed_seed, seed_global, sha256_file, write_json
 from .target_accounting import RevisionAccountingLedger
-from .baselines import BaselineClient, PolicyFeedback, create_baseline_policy
+from .baselines import BaselineClient, PolicyFeedback, adapt_native_proposal, create_baseline_policy
+from .extended_baselines import EXTENDED_POLICIES
 from .evaluation_config import (
     config_sha256, load_phase3b_config, software_versions, source_identity,
 )
 from .partitioning import load_revision_partition
 from .deadlines import (
-    DeadlineConfig, ResourceReservation, calibrate_probe, evaluate_deadline_group,
-    evaluate_metadata_phase, evaluate_update_outcomes, report_upload_seconds,
+    DeadlineConfig, PostDispatchTiming, ResourceReservation, calibrate_probe, evaluate_deadline_group,
+    evaluate_metadata_phase, evaluate_update_outcomes, opportunity_timing, report_upload_seconds,
 )
 from .direct_ga import RevisionGAConfig
 from .dropout import ControlledTierDropout
@@ -53,6 +54,9 @@ ROWS = {
     "row_c": ("accepted", True, False),
     "row_d": ("accepted", True, True),
 }
+GREEDY_CREDITS = {"greedy_accepted": "accepted", "greedy_invitation": "selection"}
+GREEDY_ABLATION_METHODS = (*GREEDY_CREDITS, "row_b", "row_c", "row_d")
+EXTENDED_BASELINE_METHODS = (*EXTENDED_POLICIES, "powd", "fedfair3", "row_d", "greedy_accepted")
 LABELS = {
     "random": "Random feasible scanning",
     "fedcs": "FedCS adaptation",
@@ -63,7 +67,19 @@ LABELS = {
     "row_b": "Row B: accepted credit; repair off; memory off",
     "row_c": "Row C: accepted credit; repair on; memory off",
     "row_d": "Row D: accepted credit; repair on; memory on",
+    "greedy_accepted": "Greedy: accepted-update credit",
+    "greedy_invitation": "Greedy: invitation credit",
+    "fedcsga": "FedCSGA shared-uplink source port",
+    "divfl": "DivFL shared-uplink final-layer gradient adaptation",
+    "rbcsf": "RBCS-F shared-uplink replay adaptation",
+    "longfed": "LongFed shared-uplink final-layer gradient adaptation",
 }
+
+
+def method_seed(method: str, seeds: Mapping[str, int]) -> int:
+    if method in EXTENDED_POLICIES:
+        return keyed_seed("extended-baselines-policy", int(seeds["row_shared"]), method)
+    return int(seeds[method] if method in BASELINES else seeds["row_shared"])
 
 
 def _fresh(root: Path) -> Path:
@@ -79,10 +95,40 @@ def _hash_json(value: Any) -> str:
     ).hexdigest()
 
 
-def _jain(counts: Mapping[str, int]) -> float | None:
+def _jain(counts: Mapping[str, int | float]) -> float | None:
     values = np.asarray(list(counts.values()), dtype=np.float64)
     denominator = len(values) * float(values @ values)
     return float(values.sum() ** 2 / denominator) if denominator else None
+
+
+def eligibility_fairness(accepted_counts: Mapping[str, int], eligible_counts: Mapping[str, int]) -> dict[str, Any]:
+    if accepted_counts.keys() != eligible_counts.keys():
+        raise ValueError("accepted and round-start eligibility counts must cover the same clients")
+    if any(not 0 <= accepted_counts[key] <= count for key, count in eligible_counts.items()):
+        raise ValueError("accepted counts exceed round-start eligible opportunities")
+    rates = {key: accepted_counts[key] / count for key, count in eligible_counts.items() if count}
+    return {
+        "jain_accepted_count": _jain(accepted_counts),
+        "jain_accepted_per_eligible_opportunity": _jain(rates),
+        "eligible_opportunity_counts": dict(eligible_counts),
+        "clients_with_zero_eligible_opportunities": len(eligible_counts) - len(rates),
+        "total_accepted_updates": sum(accepted_counts.values()),
+    }
+
+
+def _post_dispatch(timing, round_id, favored, selected, planned, rechecked, deadline,
+                   metadata_seconds, check_seconds, measured_seconds, fallback):
+    if timing is None:
+        return planned, measured_seconds, None
+    actual, factors = timing.realize(selected, rechecked, round_id)
+    realized_seconds = max(check_seconds, measured_seconds)
+    return actual, realized_seconds, {
+        "planned": opportunity_timing(favored, planned, deadline, metadata_seconds,
+                                      deadline.scheduler_reserve_seconds),
+        "rechecked": opportunity_timing(selected, rechecked, deadline, metadata_seconds, check_seconds),
+        "realized": opportunity_timing(selected, actual, deadline, metadata_seconds, realized_seconds),
+        "used_fallback": fallback, "timing_factors": factors,
+    }
 
 
 def _auc(validations: list[dict[str, Any]]) -> float:
@@ -134,7 +180,7 @@ def ablation_switch_contract(config: Any) -> dict[str, dict[str, Any]]:
 
 def _resources(config: Any, environment: Any, population: tuple[str, ...],
                sample_counts: Mapping[str, int], payload: int,
-               feedback_bytes: int = 0) -> dict[str, BaselineClient]:
+               feedback_bytes: int = 0, feedback_probe_seconds: float = 0.0) -> dict[str, BaselineClient]:
     return {
         client: BaselineClient(
             client, int(sample_counts[client]),
@@ -142,7 +188,7 @@ def _resources(config: Any, environment: Any, population: tuple[str, ...],
                 client, train_examples=int(sample_counts[client]),
                 batch_size=config.batch_size, local_epochs=config.local_epochs,
                 reference_batch_seconds=config.full_update_reference_batch_seconds,
-            ),
+            ) + feedback_probe_seconds * environment.clients[client].computation_multiplier,
             environment.upload_seconds(client, payload + feedback_bytes),
             environment.clients[client].computation_multiplier,
         )
@@ -169,20 +215,40 @@ def _run_baseline(
     environment: Any, dropout: Any, initial_state: Mapping[str, torch.Tensor],
     deadline: DeadlineConfig, payload: int, first_op_callback: Any,
     validation_diagnostic: Any = None, final_state_callback: Any = None,
+    calibration: Any = None,
+    post_dispatch_timing: PostDispatchTiming | None = None,
 ) -> dict[str, Any]:
     method_started = time.perf_counter()
     model = create_model().cpu()
     model.load_state_dict(initial_state, strict=True)
     initial_hash = model_state_sha256(model)
     sample_counts = partition.manifest["client_sample_counts"]
-    feedback_bytes = 16 if method in ("oort", "fedfair3") else 0
-    client_map = _resources(config, environment, population, sample_counts, payload, feedback_bytes)
+    probe_feedback = method in ("divfl", "longfed")
+    if probe_feedback and calibration is None:
+        raise ValueError("gradient baselines require a probe calibration")
+    feedback_bytes = {"oort": 16, "fedfair3": 16, "fedcsga": 8}.get(method, 0)
+    feedback_probe_seconds = 0.0
+    if probe_feedback:
+        feedback_bytes = calibration.tensor_payload_bytes
+        feedback_probe_seconds = calibration.median_host_seconds
+    client_map = _resources(config, environment, population, sample_counts, payload,
+                            feedback_bytes, feedback_probe_seconds)
     policy = create_baseline_policy(method, tuple(client_map.values()), config.method_policy_seeds[method])
     initial = evaluate_clients(initial_state, validation_data, device=torch.device("cpu"),
                                batch_size=config.batch_size, dataloader_num_workers=0)
     validations = [initial.__dict__]
     class_diagnostics = [validation_diagnostic(initial_state) if validation_diagnostic else None]
     accepted_counts = {client: 0 for client in population}
+    eligible_counts = dict.fromkeys(population, 0)
+    admission_changes = []
+
+    def probe(client):
+        return collect_gradient_probe(
+            model=model, prepared=prepared, partition=partition, client_id=client,
+            probe_seed=config.probe_seed, maximum_examples=config.max_probe_examples,
+            configuration_sha256=config_sha256(config),
+        )
+
     totals = {"invitations": 0, "accepted": 0, "examples": 0, "metadata_bytes": 0,
               "metadata_modeled_seconds": 0.0, "metadata_host_seconds": 0.0,
               "scheduler_seconds": 0.0, "training_seconds": 0.0,
@@ -197,10 +263,14 @@ def _run_baseline(
             before = clone_state(model.state_dict())
             status = {client: environment.current_status(client, simulated) for client in population}
             available = tuple(client for client in population if status[client] == "eligible")
+            for client in available:
+                eligible_counts[client] += 1
             request = policy.declare_reports(round_id, available, config.client_count_limit)
+            if request.kind == "gradient_probe":
+                request = replace(request, payload_bytes_each=calibration.tensor_payload_bytes)
             report_compute: dict[str, float] = {}
             report_upload: dict[str, float] = {}
-            reports: dict[str, float] = {}
+            reports: dict[str, Any] = {}
             report_host = 0.0
             for client in request.client_ids:
                 if request.kind == "current_full_loss" and status[client] == "eligible":
@@ -211,6 +281,11 @@ def _run_baseline(
                         batches * config.forward_report_reference_batch_seconds
                         * environment.clients[client].computation_multiplier
                     )
+                elif request.kind == "gradient_probe":
+                    report = probe(client)
+                    reports[client] = report.raw
+                    report_host += report.host_probe_seconds
+                    report_compute[client] = feedback_probe_seconds * environment.clients[client].computation_multiplier
                 else:
                     report_compute[client] = 0.0
                 report_upload[client] = report_upload_seconds(
@@ -242,7 +317,7 @@ def _run_baseline(
                 metadata_detail = {"attempted": 0, "valid": 0, "valid_ids": [],
                                    "modeled_seconds": 0.0, "parallel_compute_seconds": 0.0,
                                    "serial_upload_seconds": 0.0, "client_results": {}}
-            if request.kind in ("fedcs_resource", "current_full_loss"):
+            if request.kind in ("fedcs_resource", "current_full_loss", "fedcsga_resources", "rbcsf_context"):
                 eligible = valid
             else:
                 eligible = {
@@ -251,6 +326,8 @@ def _run_baseline(
                         client, simulated + metadata_seconds + deadline.scheduler_reserve_seconds
                     ) == "eligible"
                 }
+                if request.kind == "gradient_probe":
+                    eligible.difference_update(set(request.client_ids) - valid)
             candidates = {}
             exclusions = {}
             for client in population:
@@ -260,7 +337,7 @@ def _run_baseline(
                 item = client_map[client]
                 reservation = {client: ResourceReservation(client, True, item.compute_seconds, item.upload_seconds)}
                 fit = evaluate_deadline_group((client,), reservation, deadline, metadata_seconds=metadata_seconds)
-                if fit.feasible:
+                if fit.feasible or method in EXTENDED_POLICIES:
                     candidates[client] = item
                 else:
                     exclusions[client] = "+".join(fit.reasons)
@@ -268,6 +345,26 @@ def _run_baseline(
             decision_started = time.perf_counter()
             decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
             scheduler_seconds = time.perf_counter() - decision_started
+            preferred = decision.final_group
+            verification_seconds = None
+            dispatch_candidates = candidates
+            if method in EXTENDED_POLICIES or post_dispatch_timing is not None:
+                verification_seconds = max(scheduler_seconds + getattr(config, "dispatch_allowance_seconds", 0.005),
+                                           deadline.scheduler_reserve_seconds)
+                dispatch_candidates = {
+                    key: item for key, item in candidates.items() if environment.current_status(
+                        key, simulated + metadata_seconds + verification_seconds
+                    ) == "eligible"
+                }
+                decision = adapt_native_proposal(
+                    policy.policy_name, decision.native_proposal, dispatch_candidates, deadline,
+                    metadata_seconds, decision.evidence, scheduler_seconds=verification_seconds,
+                )
+                scheduler_seconds = time.perf_counter() - decision_started
+                if method in EXTENDED_POLICIES:
+                    admission_changes.append({"round": round_id, "report_kind": request.kind,
+                                              "report_bytes": attempted * (request.payload_bytes_each + config.report_header_bytes),
+                                              **decision.to_dict()})
             selected = decision.final_group
             resources = {
                 client: ResourceReservation(client, client in candidates,
@@ -276,7 +373,12 @@ def _run_baseline(
                 for client in population
             }
             planned = evaluate_deadline_group(selected, resources, deadline,
-                                              metadata_seconds=metadata_seconds)
+                                              metadata_seconds=metadata_seconds, scheduler_seconds=verification_seconds)
+            realized_resources, realized_scheduler, pressure = _post_dispatch(
+                post_dispatch_timing, round_id, preferred, selected, resources,
+                {key: resources[key] for key in dispatch_candidates}, deadline,
+                metadata_seconds, verification_seconds, scheduler_seconds, preferred != selected,
+            )
             updates = []
             training_host = 0.0
             for client in selected:
@@ -291,8 +393,8 @@ def _run_baseline(
                 ))
                 training_host += time.perf_counter() - one
             outcomes = evaluate_update_outcomes(
-                group=selected, reservations=resources, metadata_seconds=metadata_seconds,
-                scheduler_seconds=scheduler_seconds,
+                group=selected, reservations=realized_resources, metadata_seconds=metadata_seconds,
+                scheduler_seconds=realized_scheduler,
                 deadline_seconds=deadline.service_deadline_seconds,
                 dropped={client: dropout.dropped(round_id, client) for client in selected},
                 interval_available=lambda client, left, right: environment.interval_available(
@@ -300,6 +402,13 @@ def _run_baseline(
             )
             outcome_by_id = {item.client_id: item for item in outcomes}
             accepted = [item for item in updates if outcome_by_id[item.client_id].accepted]
+            gradient_feedback = {}
+            if probe_feedback:
+                for update in accepted:
+                    model.load_state_dict(before if method == "longfed" else update.state, strict=True)
+                    report = probe(update.client_id)
+                    training_host += report.host_probe_seconds
+                    gradient_feedback[update.client_id] = report.raw
             if accepted:
                 model.load_state_dict(weighted_average(accepted), strict=True)
             feedback = [PolicyFeedback(
@@ -309,6 +418,9 @@ def _run_baseline(
                 if item.accepted else None,
                 next(update.loss_observations for update in updates if update.client_id == item.client_id)
                 if item.accepted else 0,
+                next(update.mean_training_loss for update in accepted if update.client_id == item.client_id)
+                if item.accepted and method == "fedcsga" else None,
+                gradient_feedback.get(item.client_id),
             ) for item in outcomes]
             policy.receive_feedback(round_id, feedback)
             accepted_ids = tuple(item.client_id for item in accepted)
@@ -323,7 +435,8 @@ def _run_baseline(
             totals["invitations"] += len(selected)
             totals["accepted"] += len(accepted_ids)
             totals["examples"] += sum(item.num_examples for item in accepted)
-            totals["metadata_bytes"] += attempted * request.payload_bytes_each
+            metadata_bytes = attempted * (request.payload_bytes_each + config.report_header_bytes)
+            totals["metadata_bytes"] += metadata_bytes
             totals["metadata_modeled_seconds"] += metadata_seconds
             totals["metadata_host_seconds"] += report_host
             totals["scheduler_seconds"] += scheduler_seconds
@@ -337,7 +450,7 @@ def _run_baseline(
                 "round": round_id, "simulated_start_seconds": simulated,
                 "nominal_status_counts": _status_counts(status), "nominal_available_ids": list(available),
                 "report_request": asdict(request), "metadata": metadata_detail,
-                "metadata_payload_bytes": attempted * request.payload_bytes_each,
+                "metadata_payload_bytes": metadata_bytes,
                 "metadata_host_seconds": report_host, "candidate_ids": sorted(candidates),
                 "candidate_count": len(candidates), "exclusions": exclusions,
                 "competition": _candidate_competition(
@@ -359,6 +472,8 @@ def _run_baseline(
                 "round_host_seconds": time.perf_counter() - round_started,
                 "peak_rss_kib": int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
             }
+            if pressure is not None:
+                record["deadline_pressure"] = pressure
             stream.write(json.dumps(record, sort_keys=True) + "\n")
             stream.flush()
             if round_id == 1 and method == "random":
@@ -381,6 +496,17 @@ def _run_baseline(
         "initial_model_sha256": initial_hash, "policy_state": policy.state_dict(),
         "source_fidelity": "docs/paper_evidence/BASELINES_AND_FIDELITY.md",
     }
+    if method in EXTENDED_POLICIES:
+        summary["admission_audit"] = admission_changes
+        summary["feedback_bytes_per_accepted_update"] = feedback_bytes
+        summary["reserved_feedback_bytes"] = feedback_bytes * totals["invitations"]
+        summary["accepted_feedback_bytes"] = feedback_bytes * totals["accepted"]
+        if probe_feedback:
+            # Incomplete runs restart from their seeds. Keep a compact audit without duplicating the vectors.
+            diagnostics = summary.pop("policy_state")
+            diagnostics["extra"]["cached_gradient_clients"] = sorted(diagnostics["extra"].pop("gradients"))
+            summary["policy_state_diagnostics"] = diagnostics
+    summary.update(eligibility_fairness(accepted_counts, eligible_counts))
     if final_state_callback is not None:
         summary.update(final_state_callback(clone_state(model.state_dict())))
     write_json(output / "summary.json", summary)
@@ -395,15 +521,18 @@ def _run_row(
     deadline: DeadlineConfig, payload: int, calibration: Any, report_payload: int,
     validation_diagnostic: Any = None, final_state_callback: Any = None,
     aco_config: Any = None,
+    post_dispatch_timing: PostDispatchTiming | None = None,
 ) -> dict[str, Any]:
     method_started = time.perf_counter()
-    credit, repair, memory = ROWS[method]
+    greedy_only = method in GREEDY_CREDITS
+    credit, repair, memory = (GREEDY_CREDITS[method], False, False) if greedy_only else ROWS[method]
     model = create_model().cpu()
     model.load_state_dict(initial_state, strict=True)
     scheduler = RevisionScheduler(
         config=RevisionSchedulerConfig(
             credit, repair, memory, config.coverage_weight, config.archive_cap,
             getattr(config, "dispatch_allowance_seconds", 0.005),
+            greedy_only=greedy_only,
         ),
         ga_config=RevisionGAConfig(
             config.ga_population_size, config.ga_generations, config.ga_tournament_size,
@@ -423,6 +552,7 @@ def _run_row(
     validations = [initial.__dict__]
     class_diagnostics = [validation_diagnostic(initial_state) if validation_diagnostic else None]
     accepted_counts = {client: 0 for client in population}
+    eligible_counts = dict.fromkeys(population, 0)
     totals = {"invitations": 0, "accepted": 0, "examples": 0, "metadata_bytes": 0,
               "metadata_modeled_seconds": 0.0, "metadata_host_seconds": 0.0,
               "scheduler_seconds": 0.0, "training_seconds": 0.0,
@@ -430,6 +560,7 @@ def _run_row(
               "round_overruns": 0, "scheduler_reserve_exceeded": 0,
               "metadata_scheduler_overruns": 0, "ga_improved_rounds": 0,
               "ga_improvement_total": 0.0, "ga_selected_improved_group_rounds": 0,
+              "ga_fitness_requests": 0, "ga_generations_completed": 0,
               "fallback_rounds": 0, "witness_invalidations": 0,
               "witness_unable_to_verify": 0,
               "brier_sum": 0.0, "brier_observations": 0}
@@ -440,6 +571,9 @@ def _run_row(
             simulated = (round_id - 1) * config.opportunity_period_seconds
             before = clone_state(model.state_dict())
             status = {client: environment.current_status(client, simulated) for client in population}
+            nominal_available = [client for client in population if status[client] == "eligible"]
+            for client in nominal_available:
+                eligible_counts[client] += 1
             probe_reports = {}
             probe_host = 0.0
             for client in population:
@@ -519,6 +653,11 @@ def _run_row(
                     client, simulated + relative),
             )
             selected = plan.dispatch.selected_group
+            realized_resources, realized_scheduler, pressure = _post_dispatch(
+                post_dispatch_timing, round_id, plan.dispatch.preferred_group, selected, resources,
+                resources, deadline, metadata_seconds, plan.reference_witness.verification_scheduler_seconds,
+                plan.scheduler_seconds, plan.dispatch.used_fallback,
+            )
             updates = []
             training_host = 0.0
             for client in selected:
@@ -533,8 +672,8 @@ def _run_row(
                 ))
                 training_host += time.perf_counter() - one
             outcomes = evaluate_update_outcomes(
-                group=selected, reservations=resources, metadata_seconds=metadata_seconds,
-                scheduler_seconds=plan.scheduler_seconds,
+                group=selected, reservations=realized_resources, metadata_seconds=metadata_seconds,
+                scheduler_seconds=realized_scheduler,
                 deadline_seconds=deadline.service_deadline_seconds,
                 dropped={client: dropout.dropped(round_id, client) for client in selected},
                 interval_available=lambda client, left, right: environment.interval_available(
@@ -586,17 +725,19 @@ def _run_row(
             totals["ga_improved_rounds"] += int(ga_gain > 1e-12)
             totals["ga_improvement_total"] += ga_gain
             totals["ga_selected_improved_group_rounds"] += int(ga_gain > 1e-12 and selected == plan.ga.selected.group)
+            ga_audit = plan.ga.audit
+            totals["ga_fitness_requests"] += ga_audit["fitness_requests"]
+            totals["ga_generations_completed"] += ga_audit["generations_completed"]
             totals["fallback_rounds"] += int(plan.dispatch.used_fallback)
             totals["witness_invalidations"] += int(plan.reference_witness.status == "reference_witness_invalid")
             totals["witness_unable_to_verify"] += int(plan.reference_witness.status == "unable_to_verify")
             totals["brier_sum"] += sum(brier_terms.values())
             totals["brier_observations"] += len(brier_terms)
             archive_after = tuple(entry.group for entry in scheduler.archive.entries)
-            ga_audit = dict(plan.ga.audit)
             record = {
                 "round": round_id, "simulated_start_seconds": simulated,
                 "nominal_status_counts": _status_counts(status),
-                "nominal_available_ids": [client for client in population if status[client] == "eligible"],
+                "nominal_available_ids": nominal_available,
                 "metadata": {
                     "attempted": metadata.attempted_count, "valid": metadata.valid_report_count,
                     "valid_ids": list(metadata.valid_report_client_ids),
@@ -644,6 +785,8 @@ def _run_row(
                     ),
                 },
             }
+            if pressure is not None:
+                record["deadline_pressure"] = pressure
             stream.write(json.dumps(record, sort_keys=True) + "\n")
             stream.flush()
     ledger_state = ledger.to_dict()
@@ -653,10 +796,12 @@ def _run_row(
     summary = {
         "method": method, "label": LABELS[method], "ablation_switches": {
             "credit_mode": credit, "repair_enabled": repair, "memory_enabled": memory},
+        "selection_strategy": "greedy" if greedy_only else "genetic",
         "completed_opportunities": config.rounds, **totals,
         "failed_attempts": totals["invitations"] - totals["accepted"],
         "distinct_accepted_contributors": sum(value > 0 for value in accepted_counts.values()),
         "jain_accepted_count_all_50": _jain(accepted_counts),
+        **eligibility_fairness(accepted_counts, eligible_counts),
         "accepted_counts": accepted_counts, "initial_validation": validations[0],
         "final_validation": validations[-1], "validation_trajectory": validations,
         "validation_class_diagnostic_trajectory": class_diagnostics,

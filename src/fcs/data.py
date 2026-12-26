@@ -78,8 +78,11 @@ def prepare_femnist(
     local_parquet: Path | None = None,
     source_revision: str | None = None,
     expected_raw_sha256: str | None = None,
+    writer_count: int = NUM_WRITERS,
 ) -> PreparedFEMNIST:
-    """Create the fixed writer subset, or validate and reuse an existing one."""
+    """Create a deterministic writer cohort, or validate and reuse an existing one."""
+    if not 1 <= writer_count <= np.iinfo(np.int16).max + 1:
+        raise ValueError("writer count is outside the prepared-data index range")
     output_dir = output_dir.resolve()
     manifest_path = output_dir / "manifest.json"
     data_path = output_dir / "femnist_prepared.npz"
@@ -87,6 +90,8 @@ def prepare_femnist(
         if not (manifest_path.exists() and data_path.exists()):
             raise RuntimeError(f"Incomplete prepared data in {output_dir}; refusing regeneration")
         prepared = load_prepared_femnist(output_dir)
+        if len(prepared.writer_ids) != writer_count:
+            raise RuntimeError("Existing prepared FEMNIST cohort has a different writer count")
         _validate_source_compatibility(
             prepared.manifest, local_parquet, source_revision, expected_raw_sha256
         )
@@ -139,6 +144,7 @@ def prepare_femnist(
             revision=revision,
             loading_route=loading_route,
             raw_source=raw_source,
+            writer_count=writer_count,
         )
         if output_dir.exists():
             # Only an already-verified empty directory is removed; partial or
@@ -159,6 +165,7 @@ def _prepare_dataset(
     revision: str,
     loading_route: str,
     raw_source: dict[str, Any] | None,
+    writer_count: int = NUM_WRITERS,
 ) -> PreparedFEMNIST:
     required = {"image", "writer_id", "character"}
     missing = required.difference(dataset.column_names)
@@ -173,11 +180,11 @@ def _prepare_dataset(
     for index, writer_id in enumerate(dataset["writer_id"]):
         writer_rows[str(writer_id)].append(index)
     eligible = sorted(writer for writer, rows in writer_rows.items() if len(rows) >= MIN_EXAMPLES)
-    if len(eligible) < NUM_WRITERS:
+    if len(eligible) < writer_count:
         raise RuntimeError(f"Only {len(eligible)} writers have at least {MIN_EXAMPLES} examples")
 
     rng = np.random.default_rng(PREPARATION_SEED)
-    selected = [eligible[index] for index in rng.permutation(len(eligible))[:NUM_WRITERS]]
+    selected = [eligible[index] for index in rng.permutation(len(eligible))[:writer_count]]
     images: list[np.ndarray] = []
     labels: list[int] = []
     writer_positions: list[int] = []
@@ -238,7 +245,7 @@ def _prepare_dataset(
         "label_names": label_names,
         "settings": {
             "seed": PREPARATION_SEED,
-            "num_writers": NUM_WRITERS,
+            "num_writers": writer_count,
             "minimum_examples_before_split": MIN_EXAMPLES,
             "maximum_retained_per_writer": MAX_EXAMPLES,
             "split_fractions": {"train": 0.70, "validation": 0.10, "test": 0.20},
@@ -305,8 +312,9 @@ def _validate_prepared(manifest: dict[str, Any], arrays: dict[str, np.ndarray]) 
         raise RuntimeError("Prepared arrays have inconsistent lengths")
     if arrays["images"].shape != (length, 28, 28) or arrays["images"].dtype != np.uint8:
         raise RuntimeError("Prepared images must be uint8 [N,28,28]")
-    if len(manifest["selected_writer_ids"]) != NUM_WRITERS:
-        raise RuntimeError("Prepared manifest does not contain exactly 50 writers")
+    writer_ids = manifest["selected_writer_ids"]
+    if len(writer_ids) != manifest["settings"]["num_writers"] or not writer_ids or len(set(writer_ids)) != len(writer_ids):
+        raise RuntimeError("Prepared manifest writer IDs disagree with its declared cohort")
     if len(np.unique(arrays["source_indices"])) != length:
         raise RuntimeError("A source sample occurs in more than one prepared split")
     if arrays["labels"].min() < 0 or arrays["labels"].max() >= 62:

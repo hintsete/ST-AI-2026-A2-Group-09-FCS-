@@ -13,7 +13,9 @@ from fcs.direct_ga import (
     retain_pareto, run_direct_ga, score_group,
 )
 from fcs.dropout import ControlledTierDropout
-from fcs.direct_scheduler import RevisionSchedulerConfig
+from fcs.direct_scheduler import RevisionScheduler, RevisionSchedulerConfig
+from fcs.rounds import ClientPublicObservation, PublicRoundObservations
+from fcs.target_accounting import RevisionAccountingLedger
 
 
 def _state(
@@ -69,6 +71,41 @@ def test_greedy_ties_are_deterministic_and_positive_only() -> None:
         DeadlineConfig(10, 1, .1, 0, 1), 0,
     )
     assert greedy_incumbent(state).group == ("A",)
+
+
+def test_greedy_scheduler_dispatches_incumbent_without_search_or_archive(monkeypatch) -> None:
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("greedy scheduling called a search or archive operation")
+
+    monkeypatch.setattr("fcs.direct_scheduler.run_direct_ga", unexpected_call)
+    monkeypatch.setattr(PersistentParetoArchive, "revalidate", unexpected_call)
+    monkeypatch.setattr(PersistentParetoArchive, "update", unexpected_call)
+    state = _state()
+    population = state.client_ids
+    ledger = RevisionAccountingLedger(population, request_rate=0.1, credit_mode="accepted")
+    observations = PublicRoundObservations(population, {
+        client: ClientPublicObservation("eligible", True, True, (), 32,
+                                        resource.compute_seconds, resource.upload_seconds)
+        for client, resource in state.resources.items()
+    })
+    scheduler = RevisionScheduler(
+        config=RevisionSchedulerConfig("accepted", False, False, greedy_only=True),
+        ga_config=RevisionGAConfig(repair_enabled=False), deadline=state.deadline,
+        reference_seed=1, ga_seed=2, clock=lambda: 0.0,
+    )
+    inputs = dict(round_id=1, population=population, similarity=state.similarity, resources=state.resources,
+                  metadata_seconds=0.0, raw_requests=[0.1] * len(population), observations=observations,
+                  ledger=ledger, exclusion_reasons={})
+    plan = scheduler.plan_round(**inputs, dispatch_status_at=lambda client, time: "eligible")
+    incumbent = greedy_incumbent(plan.state).group
+    assert incumbent and plan.dispatch.selected_group == incumbent
+    assert plan.ga.audit["fitness_requests"] == plan.ga.audit["generations_completed"] == 0
+    scheduler.observe_plan(plan)
+
+    late = scheduler.plan_round(**inputs, dispatch_status_at=lambda client, time:
+                                "unavailable" if client == incumbent[0] else "eligible")
+    assert late.dispatch.preferred_group == incumbent
+    assert late.dispatch.used_fallback and late.dispatch.selected_group == ()
 
 
 def test_repair_rule_terminates_and_reject_mode_retains_incumbent() -> None:

@@ -1,0 +1,32 @@
+schema_version: 1
+root_seed: 572501
+alphas: [0.1, 0.5]
+partitions_per_alpha: 20
+repeats_per_partition: 1
+client_count: 100
+client_count_limit: 10
+min_examples: 16
+max_partition_attempts: 1000
+horizon_choices: [120, 96, 72]
+opportunity_period_seconds: 900.0
+service_deadline_seconds: 8.0
+upload_window_seconds: 3.0
+scheduler_reserve_seconds: 0.740
+dropout_mean: 0.3
+batch_size: 32
+local_epochs: 1
+learning_rate: 0.05
+bootstrap_resamples: 10000
+tie_tolerance: 1.0e-12
+environment_path: data/experiment/processed/flhetbench/environment.json
+workloads:
+  femnist:
+    smoke_prepared_dir: data/femnist-50
+    natural_cohort_size: 200
+    raw_parquet: data/raw/femnist/train-00000-of-00001.parquet
+    source_revision: df739a2b09df2b5cc1ec93107659b9a9a8566487
+    raw_sha256: cdb389c8d41d5facab79a4a8d452724c30d9c629a1c1e0b1e9ae9de2c633522b
+  shakespeare:
+    smoke_prepared_dir: data/shakespeare-50
+    natural_cohort_size: 200
+    raw_dir: data/raw/shakespeare

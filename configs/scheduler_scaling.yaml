@@ -1,0 +1,19 @@
+schema_version: 1
+root_seed: 631708
+population_sizes: [50, 100, 250, 500]
+eligible_fractions: [0.25, 0.5, 1.0]
+gradient_dimension: 7998
+clients_per_opportunity: 10
+scheduler_reserve_seconds: 0.740
+service_deadline_seconds: 5.0
+upload_window_seconds: 1.5
+metadata_seconds: 0.25
+warmups_per_cell: 1
+trials_per_cell: 20
+archive_seed_groups: 12
+smoke:
+  population_sizes: [50, 100]
+  eligible_fractions: [0.5, 1.0]
+  gradient_dimension: 64
+  warmups_per_cell: 0
+  trials_per_cell: 2

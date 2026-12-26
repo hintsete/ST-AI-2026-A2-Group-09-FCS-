@@ -1,0 +1,16 @@
+schema_version: 1
+alpha: 0.5
+dropout_mean: 0.3
+service_deadlines_seconds: [5.0, 3.5, 2.5]
+upload_windows_seconds: [1.5, 1.0, 0.75]
+compute_error_factors: [1.5, 4.0]
+upload_error_factors: [1.5, 4.0]
+smoke_cases:
+  - {service_deadline_seconds: 5.0, upload_window_seconds: 1.5, mode: nominal}
+  - {service_deadline_seconds: 2.5, upload_window_seconds: 1.5, mode: nominal}
+  - {service_deadline_seconds: 5.0, upload_window_seconds: 0.75, mode: nominal}
+  - {service_deadline_seconds: 2.5, upload_window_seconds: 0.75, mode: nominal}
+  - {service_deadline_seconds: 2.5, upload_window_seconds: 0.75, mode: reservation_error}
+workloads:
+  femnist: configs/femnist_evaluation.yaml
+  shakespeare: configs/shakespeare_evaluation.yaml

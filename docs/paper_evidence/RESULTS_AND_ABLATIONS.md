@@ -12,10 +12,14 @@ The full numbers—not selected examples—are in:
 
 Both matrices completed 1,080/1,080 runs. All direct dispatches passed implemented
 count, upload and modeled-deadline checks; all invited deadline-miss and nonempty-round
-overrun rates were zero for every method. This is a tie, not superiority. Rows C/D
-typically used about 3--6 scheduler seconds per 48-opportunity run, whereas external
-adapters generally used milliseconds to centiseconds. Figures separate accuracy,
-fairness, overhead and trajectories; no composite score was invented.
+overrun rates were zero for every method. Row D's mean recorded scheduler time across
+conditions was **3.37–3.49 s per 48-opportunity FEMNIST run** and **4.58–4.93 s per
+Shakespeare run**. The external adapters' condition means ranged from **0.002–0.020 s**.
+Within matched conditions, Row D took **208–216×** as long as the selection-only
+FedFair3 adapter on FEMNIST and **263–274×** on Shakespeare. These ratios divide
+condition means from Tables IX–XII. The historical GA timer started after similarity
+construction and ended before archive maintenance. Baseline timing covered the policy
+decision. [FEMNIST table](tables/all_methods_femnist.csv) · [Shakespeare table](tables/all_methods_shakespeare.csv)
 
 FEMNIST never reached sustained 10% validation accuracy in any method/condition/block
 (all 0/20; restricted endpoint 49). Therefore it supplies neither faster-target nor
@@ -78,8 +82,9 @@ six Shakespeare conditions after the frozen Holm correction, but Pow-d was faire
 two high-heterogeneity Shakespeare and two corresponding FEMNIST conditions. Repair
 reliably increased feasible-offspring yield in every condition on both datasets,
 whereas persistent memory did not yield an adjusted downstream gain. No final-test
-accuracy or sustained-target advantage survived multiplicity correction, and the
-direct-GA arms incurred seconds rather than milliseconds of scheduler overhead.
+accuracy or sustained-target advantage survived multiplicity correction. Row D's
+historical scheduler timer recorded 3.37–4.93 seconds per 48-opportunity run, about
+208–274× the corresponding FedFair3 selection-only condition means.
 
 ## Balanced conclusion
 

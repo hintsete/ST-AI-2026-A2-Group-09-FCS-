@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Mapping, Sequence
 
+from .reproducibility import keyed_seed
 
 TOLERANCE = 1e-12
 
@@ -58,6 +60,32 @@ class ResourceReservation:
 
 
 @dataclass(frozen=True)
+class PostDispatchTiming:
+    seed: int
+    compute_factor: tuple[float, float] = (1.0, 1.0)
+    upload_factor: tuple[float, float] = (1.0, 1.0)
+
+    def __post_init__(self) -> None:
+        for lower, upper in (self.compute_factor, self.upload_factor):
+            if not 0 < lower <= upper or not math.isfinite(upper):
+                raise ValueError("post-dispatch factors must be positive, ordered and finite")
+
+    def realize(self, group, reservations, round_id):
+        realized = {}
+        factors = {}
+        for client in group:
+            resource = reservations[client]
+            compute = random.Random(keyed_seed("deadline-pressure-compute", self.seed, round_id, client))
+            upload = random.Random(keyed_seed("deadline-pressure-upload", self.seed, round_id, client))
+            compute_factor = compute.uniform(*self.compute_factor)
+            upload_factor = upload.uniform(*self.upload_factor)
+            factors[client] = {"compute": compute_factor, "upload": upload_factor}
+            realized[client] = replace(resource, compute_seconds=resource.compute_seconds * compute_factor,
+                                       upload_seconds=resource.upload_seconds * upload_factor)
+        return realized, factors
+
+
+@dataclass(frozen=True)
 class DeadlineFeasibility:
     feasible: bool
     reasons: tuple[str, ...]
@@ -101,6 +129,21 @@ def evaluate_deadline_group(
     if completion > config.service_deadline_seconds + TOLERANCE:
         reasons.append("service_deadline")
     return DeadlineFeasibility(not reasons, tuple(reasons), maximum_compute, serial_upload, service, completion)
+
+
+def opportunity_timing(group, reservations, config, metadata_seconds, scheduler_seconds):
+    feasibility = evaluate_deadline_group(group, reservations, config, metadata_seconds=metadata_seconds,
+                                          scheduler_seconds=scheduler_seconds)
+    dispatch = metadata_seconds + scheduler_seconds
+    end = feasibility.completion_from_round_start_seconds
+    return {
+        "group": list(group), "metadata_end_seconds": metadata_seconds, "dispatch_seconds": dispatch,
+        "parallel_compute_end_seconds": dispatch + feasibility.max_compute_seconds if group else None,
+        "serial_upload_end_seconds": end if group else None,
+        "serial_upload_seconds": feasibility.serial_upload_seconds,
+        "deadline_slack_seconds": config.service_deadline_seconds - end if group else None,
+        "feasible": feasibility.feasible, "reasons": list(feasibility.reasons),
+    }
 
 
 def report_upload_seconds(payload_bytes: int, rate_kib_per_second: float) -> float:

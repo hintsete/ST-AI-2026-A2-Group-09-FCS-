@@ -30,7 +30,8 @@ from .reproducibility import seed_global, sha256_file, write_json
 from .evaluation_config import Phase3BConfig, config_sha256, software_versions, source_identity
 from .deadlines import DeadlineConfig, ProbeCalibration, calibrate_probe
 from .dropout import ControlledTierDropout
-from .evaluation_methods import BASELINES, LABELS, _run_baseline, _run_row
+from .evaluation_methods import BASELINES, GREEDY_CREDITS, LABELS, ROWS, _run_baseline, _run_row, method_seed
+from .extended_baselines import EXTENDED_POLICIES
 from .shakespeare_data import (
     RevisionShakespeareData,
     ShakespearePartition,
@@ -135,6 +136,8 @@ def _phase_config(raw: dict[str, Any], *, rounds: int, seeds: Mapping[str, int],
         "row_a": shared_row_seed, "row_b": shared_row_seed,
         "row_c": shared_row_seed, "row_d": shared_row_seed,
     }
+    policy.update({method: shared_row_seed for method in method_order if method in GREEDY_CREDITS})
+    policy.update({method: method_seed(method, seeds) for method in method_order if method in EXTENDED_POLICIES})
     return Phase3BConfig(
         schema_version=1, prepared_dir=raw["prepared_dir"], partition_dir=raw["partition_alpha05_dir"],
         environment_path=raw["environment_path"], output_root=raw["output_root"], alpha=0.5,
@@ -223,7 +226,7 @@ def _augment(output: Path, summary: dict[str, Any], raw: dict[str, Any]) -> dict
         "exceeded_rounds": summary["scheduler_reserve_exceeded"],
         "supported_in_this_bounded_run": summary["scheduler_reserve_exceeded"] == 0,
     }
-    if summary["method"].startswith("row_"):
+    if summary["method"] in ROWS or summary["method"] in GREEDY_CREDITS:
         summary["witness_check"] = {
             "invalidations": summary["witness_invalidations"],
             "unable_to_verify": summary["witness_unable_to_verify"],
@@ -255,7 +258,8 @@ def _augment(output: Path, summary: dict[str, Any], raw: dict[str, Any]) -> dict
 def _run_method(*, method: str, config: Phase3BConfig, raw: dict[str, Any], root: Path,
                 data: RevisionShakespeareData, partition: ShakespearePartition,
                 calibration: Any, report_payload: int, output_override: Path | None = None,
-                final_state_callback: Any = None, aco_config: Any = None) -> dict[str, Any]:
+                final_state_callback: Any = None, aco_config: Any = None,
+                post_dispatch_timing: Any = None) -> dict[str, Any]:
     population = tuple(sorted(partition.client_ids))
     train = {client: data.synthetic_dataset(partition.sources_for(client)) for client in population}
     validation = {role: data.prepared.dataset(role, "validation") for role in data.prepared.writer_ids}
@@ -287,13 +291,14 @@ def _run_method(*, method: str, config: Phase3BConfig, raw: dict[str, Any], root
         "imported_fcs_path": str(Path(__file__).resolve().parent),
     })
     diagnostic = lambda state: _class_diagnostic(data, validation, state)
-    if method in BASELINES:
+    if method in BASELINES or method in EXTENDED_POLICIES:
         summary = _run_baseline(
             method=method, config=config, output=output, prepared=data, partition=partition,
             population=population, train_data=train, validation_data=validation,
             environment=environment, dropout=dropout, initial_state=initial, deadline=deadline,
             payload=payload, first_op_callback=lambda *_: None, validation_diagnostic=diagnostic,
-            final_state_callback=final_state_callback)
+            final_state_callback=final_state_callback, calibration=calibration,
+            post_dispatch_timing=post_dispatch_timing)
     else:
         summary = _run_row(
             method=method, config=config, output=output, prepared=data, partition=partition,
@@ -301,7 +306,7 @@ def _run_method(*, method: str, config: Phase3BConfig, raw: dict[str, Any], root
             environment=environment, dropout=dropout, initial_state=initial, deadline=deadline,
             payload=payload, calibration=calibration, report_payload=report_payload,
             validation_diagnostic=diagnostic, final_state_callback=final_state_callback,
-            aco_config=aco_config)
+            aco_config=aco_config, post_dispatch_timing=post_dispatch_timing)
     return _augment(output, summary, raw)
 
 

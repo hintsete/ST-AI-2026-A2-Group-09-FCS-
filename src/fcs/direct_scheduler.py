@@ -21,7 +21,7 @@ from .deadlines import (
 )
 from .direct_ga import (
     DirectGAResult, PersistentParetoArchive, RevisionFitnessState, RevisionGAConfig,
-    run_direct_ga,
+    greedy_incumbent, run_direct_ga,
 )
 from .aco_ga import ACOGAConfig, run_aco_ga
 from .rounds import PublicRoundObservations
@@ -35,10 +35,13 @@ class RevisionSchedulerConfig:
     coverage_weight: float = 1.0
     archive_cap: int = 128
     dispatch_allowance_seconds: float = 0.005
+    greedy_only: bool = False
 
     def validate(self) -> None:
         if self.credit_mode not in ("accepted", "selection"):
             raise ValueError("credit mode must be accepted or selection")
+        if self.greedy_only and (self.repair_enabled or self.memory_enabled):
+            raise ValueError("greedy selection has no offspring repair or archive memory")
         if (self.coverage_weight < 0 or self.archive_cap < 1
                 or not math.isfinite(self.dispatch_allowance_seconds)
                 or self.dispatch_allowance_seconds < 0):
@@ -184,6 +187,7 @@ class RevisionPlan:
             "candidate_ids": list(self.state.client_ids),
             "selected_pre_dispatch": list(selected.group),
             "dispatched_ids": list(self.dispatch.selected_group),
+            "selection_strategy": "greedy" if self.ga.audit["stop_reason"] == "greedy_only" else "genetic",
             "fitness": {
                 "selected_coverage": selected.coverage,
                 "selected_expected_queue_service": selected.queue_service,
@@ -255,6 +259,8 @@ class RevisionScheduler:
         self.ga_seed = ga_seed
         self.aco_config = aco_config or ACOGAConfig()
         self.aco_config.validate()
+        if config.greedy_only and self.aco_config.constructive_enabled:
+            raise ValueError("greedy selection cannot be combined with ACO proposals")
         self.archive = PersistentParetoArchive(cap=config.archive_cap)
         self.clock = clock
 
@@ -308,7 +314,14 @@ class RevisionScheduler:
             dispatch_allowance_seconds=self.config.dispatch_allowance_seconds,
         )
         watchdog = budget.remaining_search_seconds if enforce_budget else None
-        if self.aco_config.constructive_enabled:
+        if self.config.greedy_only:
+            incumbent = greedy_incumbent(state)
+            ga = DirectGAResult(incumbent, incumbent, (incumbent,), (), {
+                "stop_reason": "greedy_only", "fitness_requests": 0, "generations_completed": 0,
+                "feasible_proposal_requests": 0, "infeasible_proposal_requests": 0,
+                "historical_slots": 0, "historical_repeats": 0, "unique_historical_groups": 0,
+            })
+        elif self.aco_config.constructive_enabled:
             ga = run_aco_ga(
                 state, self.ga_config, self.aco_config, seed=self.ga_seed,
                 round_id=round_id, archive=self.archive,

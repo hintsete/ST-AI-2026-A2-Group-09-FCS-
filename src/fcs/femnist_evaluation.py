@@ -7,6 +7,7 @@ import hashlib
 import json
 import shutil
 import time
+from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,16 +26,20 @@ from .model import create_model
 from .reproducibility import seed_global, sha256_file, write_json
 from .evaluation_config import Phase3CLearningConfig, software_versions, source_identity
 from .partitioning import load_revision_partition
-from .deadlines import DeadlineConfig, calibrate_probe
+from .deadlines import DeadlineConfig, PostDispatchTiming, ProbeCalibration, calibrate_probe
 from .dropout import ControlledTierDropout
 from .training_runtime import _partition_dataset
-from .evaluation_methods import BASELINES, LABELS, _run_baseline, _run_row
+from .evaluation_methods import (
+    BASELINES, EXTENDED_BASELINE_METHODS, GREEDY_ABLATION_METHODS, LABELS, _run_baseline, _run_row, method_seed,
+)
+from .extended_baselines import EXTENDED_POLICIES
 from .calibration import _class_diagnostic_factory
 from .rounds import model_payload_bytes
 
 
 METHODS = ("random", "fedcs", "oort", "powd", "fedfair3",
            "row_a", "row_b", "row_c", "row_d")
+DEADLINE_STUDY_METHODS = ("random", "powd", "greedy_accepted", "row_d")
 CONFIG_KEYS = {
     "schema_version", "study_id", "prepared_dir", "partitions", "environment_path",
     "output_root", "smoke_output_root", "alphas", "dropout_means", "methods",
@@ -90,7 +95,26 @@ def load_config(path: Path) -> dict[str, Any]:
     return value
 
 
-def build_plan(config: Mapping[str, Any], *, smoke: bool = False) -> list[dict[str, Any]]:
+def _study_methods(*, greedy_ablation=False, extended_baselines=False, deadline_pressure=False):
+    if deadline_pressure:
+        return DEADLINE_STUDY_METHODS
+    if extended_baselines:
+        return EXTENDED_BASELINE_METHODS
+    return GREEDY_ABLATION_METHODS if greedy_ablation else METHODS
+
+
+def _experiment_fields(plan):
+    for experiment in ("greedy_ablation", "extended_baselines"):
+        if plan and plan[0].get(experiment):
+            return {"experiment": experiment}
+    return {}
+
+
+def build_plan(config: Mapping[str, Any], *, smoke: bool = False,
+               greedy_ablation: bool = False, extended_baselines: bool = False) -> list[dict[str, Any]]:
+    if greedy_ablation and extended_baselines:
+        raise ValueError("select one comparison study per run")
+    methods = _study_methods(greedy_ablation=greedy_ablation, extended_baselines=extended_baselines)
     if smoke:
         specs = [(float(config["smoke"]["alpha"]), float(config["smoke"]["dropout_mean"]),
                   config["smoke"]["seeds"], int(config["smoke"]["opportunities"]))]
@@ -101,35 +125,42 @@ def build_plan(config: Mapping[str, Any], *, smoke: bool = False) -> list[dict[s
     plan = []
     for alpha, delta, block, rounds in specs:
         replicate = int(block["replicate"])
-        for method in METHODS:
-            policy_key = method if method in BASELINES else "row_shared"
+        for method in methods:
             run_id = f"rep{replicate:02d}-a{int(alpha * 10):02d}-d{int(delta * 10):02d}-{method}"
             plan.append({
                 "run_id": run_id, "replicate": replicate, "alpha": alpha,
                 "dropout_mean": delta, "method": method, "rounds": rounds,
                 "test_evaluation": False if smoke else True,
-                "seeds": {**block, "policy": int(block[policy_key])},
+                "seeds": {**block, "policy": method_seed(method, block)},
                 "partition_dir": config["partitions"][str(alpha)],
             })
+            if greedy_ablation:
+                plan[-1]["greedy_ablation"] = True
+            if extended_baselines:
+                plan[-1]["extended_baselines"] = True
     return plan
 
 
 def _plan_identity(config: Mapping[str, Any], plan: list[dict[str, Any]], smoke: bool) -> dict[str, Any]:
     return {"study_id": config["study_id"], "smoke": smoke,
+            **_experiment_fields(plan),
             "configuration_sha256": _digest(config), "plan_sha256": _digest(plan),
             "expected_runs": len(plan), "expected_method_opportunities": sum(x["rounds"] for x in plan)}
 
 
 def _phase3_config(config: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
     seeds = spec["seeds"]
-    policy = {method: int(seeds[method] if method in BASELINES else seeds["row_shared"])
-              for method in METHODS}
+    limits = spec.get("deadline_pressure") or config
+    methods = _study_methods(greedy_ablation=spec.get("greedy_ablation"),
+                             extended_baselines=spec.get("extended_baselines"),
+                             deadline_pressure=bool(spec.get("deadline_pressure")))
+    policy = {method: method_seed(method, seeds) for method in methods}
     return Phase3CLearningConfig(
         schema_version=1,
         prepared_dir=config["prepared_dir"], partition_dir=spec["partition_dir"],
         environment_path=config["environment_path"], output_root="unused",
         timing_artifact="not_applicable_frozen_0.740_second_reserve", alpha=spec["alpha"],
-        rounds=spec["rounds"], method_order=list(METHODS), model_seed=int(seeds["model"]),
+        rounds=spec["rounds"], method_order=list(methods), model_seed=int(seeds["model"]),
         environment_mapping_seed=int(seeds["environment"]),
         dropout_assignment_seed=int(seeds["dropout_assignment"]),
         dropout_outcome_seed=int(seeds["dropout_outcome"]),
@@ -138,8 +169,8 @@ def _phase3_config(config: Mapping[str, Any], spec: Mapping[str, Any]) -> Any:
         controlled_dropout_delta=spec["dropout_mean"], reference_client_id=config["reference_client_id"],
         max_probe_examples=config["max_probe_examples"],
         opportunity_period_seconds=config["opportunity_period_seconds"],
-        provisional_service_deadline_seconds=config["service_deadline_seconds"],
-        upload_window_seconds=config["upload_window_seconds"],
+        provisional_service_deadline_seconds=limits["service_deadline_seconds"],
+        upload_window_seconds=limits["upload_window_seconds"],
         provisional_scheduler_reserve_seconds=config["scheduler_reserve_seconds"],
         dispatch_allowance_seconds=config["dispatch_allowance_seconds"],
         client_count_limit=config["client_count_limit"], report_header_bytes=config["report_header_bytes"],
@@ -191,8 +222,21 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
                               cfg.upload_window_seconds,
                               cfg.provisional_scheduler_reserve_seconds,
                               cfg.client_count_limit, cfg.report_header_bytes)
-    calibration = calibrate_probe(cfg.reference_client_id, lambda: _collect_calibration(
-        initial_model, prepared, partition, cfg, _digest(config)))
+    stress = spec.get("deadline_pressure")
+    if stress or spec.get("greedy_ablation") or spec.get("extended_baselines"):
+        # Use the published FEMNIST probe time for every arm, as the text runner does.
+        classifier = initial_model.classifier[-1]
+        calibration = ProbeCalibration(
+            client_id=cfg.reference_client_id, warmup_count=0, raw_timing_seconds=(),
+            median_host_seconds=0.0021208990,
+            model_state_sha256="published-femnist-probe-calibration",
+            representation_dimension=sum(parameter.numel() for parameter in classifier.parameters()),
+            tensor_payload_bytes=model_payload_bytes(classifier.state_dict()),
+            semantics="published FEMNIST reference-host probe time shared across study arms",
+        )
+    else:
+        calibration = calibrate_probe(cfg.reference_client_id, lambda: _collect_calibration(
+            initial_model, prepared, partition, cfg, _digest(config)))
     report_payload = calibration.tensor_payload_bytes + cfg.report_header_bytes
     majority = max(range(62), key=lambda label: sum(
         int(partition.manifest["client_class_counts"][client].get(str(label), 0))
@@ -227,9 +271,11 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
                   population=population, train_data=train_data, validation_data=validation_data,
                   environment=environment, dropout=dropout, initial_state=initial_state,
                   deadline=deadline, payload=payload, validation_diagnostic=diagnostic,
-                  final_state_callback=finalize)
-    if method in BASELINES:
-        summary = _run_baseline(method=method, first_op_callback=lambda *_: None, **kwargs)
+                  final_state_callback=finalize,
+                  post_dispatch_timing=PostDispatchTiming(**stress["timing"]) if stress else None)
+    is_baseline = method in BASELINES or method in EXTENDED_POLICIES
+    if is_baseline:
+        summary = _run_baseline(method=method, first_op_callback=lambda *_: None, calibration=calibration, **kwargs)
     else:
         summary = _run_row(method=method, calibration=calibration,
                            report_payload=report_payload, **kwargs)
@@ -252,7 +298,7 @@ def _run_one(config: Mapping[str, Any], spec: Mapping[str, Any], output: Path) -
         for outcome in record.get("outcomes", []):
             status = outcome["status"]
             summary["failure_status_counts"][status] = summary["failure_status_counts"].get(status, 0) + 1
-    if method not in BASELINES:
+    if not is_baseline:
         last = records[-1]["accounting"]["raw_participation"]["clients"] if records else {}
         summary["true_accepted_raw_positive_shortfall_mean_all_50"] = float(np.mean([
             max(float(last[client]["post_round_state"]["accumulated_requests"])
@@ -312,21 +358,28 @@ def _exact_wilcoxon(differences: list[float], tolerance: float) -> dict[str, Any
     if not len(nonzero):
         return {"p_two_sided": 1.0, "zero_pairs": len(differences), "nonzero_pairs": 0,
                 "handling": "all differences within tie tolerance"}
-    ranks = _rankdata(np.abs(nonzero))
-    observed = abs(float(np.sum(ranks * np.sign(nonzero))))
-    totals = []
-    for mask in range(1 << len(nonzero)):
-        signs = np.asarray([1 if mask & (1 << index) else -1 for index in range(len(nonzero))])
-        totals.append(abs(float(ranks @ signs)))
-    p = sum(value >= observed - 1e-12 for value in totals) / len(totals)
-    return {"p_two_sided": p, "zero_pairs": len(differences) - len(nonzero),
-            "nonzero_pairs": len(nonzero), "absolute_signed_rank_sum": observed,
-            "handling": "exact sign enumeration; average ranks for tied magnitudes"}
+    # Doubling the ranks keeps average ranks integral, including tied magnitudes.
+    ranks = (2 * _rankdata(np.abs(nonzero))).astype(int).tolist()
+    observed = abs(sum(rank if difference > 0 else -rank
+                       for rank, difference in zip(ranks, nonzero, strict=True)))
+    distribution = Counter({0: 1})
+    for rank in ranks:
+        next_distribution: Counter[int] = Counter()
+        for total, count in distribution.items():
+            next_distribution[total + rank] += count
+            next_distribution[total - rank] += count
+        distribution = next_distribution
+    extreme = sum(count for total, count in distribution.items() if abs(total) >= observed)
+    return {"p_two_sided": extreme / (2 ** len(nonzero)),
+            "zero_pairs": len(differences) - len(nonzero), "nonzero_pairs": len(nonzero),
+            "absolute_signed_rank_sum": observed / 2,
+            "handling": "exact signed-rank distribution; average ranks for tied magnitudes"}
 
 
 def _paired_stats(left: list[float], right: list[float], *, tolerance: float,
-                  resamples: int, seed: int) -> dict[str, Any]:
+                  resamples: int, seed: int, lower_is_better: bool = False) -> dict[str, Any]:
     differences = np.asarray(left, dtype=float) - np.asarray(right, dtype=float)
+    oriented = -differences if lower_is_better else differences
     rng = np.random.default_rng(seed)
     boot = np.asarray([float(np.mean(rng.choice(differences, size=len(differences), replace=True)))
                        for _ in range(resamples)]) if len(differences) else np.asarray([])
@@ -336,9 +389,9 @@ def _paired_stats(left: list[float], right: list[float], *, tolerance: float,
         "median_difference": float(np.median(differences)),
         "bootstrap_95_percentile_interval": [float(x) for x in np.quantile(boot, [0.025, 0.975])],
         "wins_ties_losses": {
-            "wins": int(np.sum(differences > tolerance)),
+            "wins": int(np.sum(oriented > tolerance)),
             "ties": int(np.sum(np.abs(differences) <= tolerance)),
-            "losses": int(np.sum(differences < -tolerance)),
+            "losses": int(np.sum(oriented < -tolerance)),
         },
         "wilcoxon": _exact_wilcoxon(differences.tolist(), tolerance),
     }
@@ -353,53 +406,105 @@ def _holm(records: list[dict[str, Any]], planned_count: int) -> None:
         records[index]["holm_adjusted_p"] = running
 
 
-def _analysis(completed: list[dict[str, Any]], config: Mapping[str, Any]) -> dict[str, Any]:
+def _analysis(completed: list[dict[str, Any]], config: Mapping[str, Any],
+              plan: list[dict[str, Any]], *, descriptive_only: bool = False) -> dict[str, Any]:
+    planned_replicates: dict[tuple[float, float], set[int]] = defaultdict(set)
+    for spec in plan:
+        planned_replicates[spec["alpha"], spec["dropout_mean"]].add(spec["replicate"])
+
     indexed = {(row["run"]["alpha"], row["run"]["dropout_mean"],
                 row["run"]["replicate"], row["run"]["method"]): row["summary"]
                for row in completed}
-    families: dict[str, list[dict[str, Any]]] = {"learning": [], "fairness_deadline": [], "ablation": []}
+    experiment = _experiment_fields(plan).get("experiment")
+    families: dict[str, list[dict[str, Any]]] = (
+        {experiment: []} if experiment else {"learning": [], "fairness_deadline": [], "ablation": []}
+    )
+
     def add(family, alpha, delta, left, right, endpoint, getter, direction):
-        pairs = [(indexed.get((alpha, delta, replicate, left)), indexed.get((alpha, delta, replicate, right)))
-                 for replicate in range(1, 9)]
-        if not all(a is not None and b is not None and getter(a) is not None and getter(b) is not None
-                   for a, b in pairs):
-            return
-        values_left = [float(getter(a)) for a, _ in pairs]
-        values_right = [float(getter(b)) for _, b in pairs]
-        record = {"condition": {"alpha": alpha, "dropout_mean": delta}, "contrast": f"{left}-{right}",
-                  "endpoint": endpoint, "preferred_direction": direction,
-                  **_paired_stats(values_left, values_right, tolerance=float(config["tie_tolerance"]),
-                                  resamples=int(config["bootstrap_resamples"]),
-                                  seed=int(hashlib.sha256(f"{family}|{alpha}|{delta}|{left}|{right}|{endpoint}".encode()).hexdigest()[:16], 16))}
+        replicate_ids = sorted(planned_replicates[alpha, delta])
+        values_left, values_right, missing = [], [], []
+        for replicate in replicate_ids:
+            left_value = getter(indexed.get((alpha, delta, replicate, left), {}))
+            right_value = getter(indexed.get((alpha, delta, replicate, right), {}))
+            if left_value is None or right_value is None:
+                missing.append(replicate)
+            else:
+                values_left.append(float(left_value))
+                values_right.append(float(right_value))
+        record = {
+            "condition": {"alpha": alpha, "dropout_mean": delta}, "contrast": f"{left}-{right}",
+            "endpoint": endpoint, "preferred_direction": direction,
+            "status": "unavailable" if missing else "complete", "pairs": len(values_left),
+            "planned_replicate_ids": replicate_ids, "missing_replicate_ids": missing,
+        }
+        if not missing:
+            if experiment:
+                record.update(left_mean=float(np.mean(values_left)), right_mean=float(np.mean(values_right)))
+            if descriptive_only:
+                record["mean_difference"] = float(np.mean(np.asarray(values_left) - values_right))
+            else:
+                seed_key = f"{family}|{alpha}|{delta}|{left}|{right}|{endpoint}"
+                record.update(_paired_stats(
+                    values_left, values_right, tolerance=float(config["tie_tolerance"]),
+                    resamples=int(config["bootstrap_resamples"]),
+                    seed=int(hashlib.sha256(seed_key.encode()).hexdigest()[:16], 16),
+                    lower_is_better=bool(experiment and direction == "lower"),
+                ))
         families[family].append(record)
-    for alpha in config["alphas"]:
-        for delta in config["dropout_means"]:
-            for baseline in BASELINES:
-                add("learning", alpha, delta, "row_d", baseline, "final_weighted_test_accuracy",
-                    lambda s: None if s.get("final_test") is None else s["final_test"]["sample_weighted_accuracy"], "higher")
-                add("learning", alpha, delta, "row_d", baseline, "restricted_rounds_to_sustained_10pct",
-                    lambda s: s["restricted_rounds_to_target"], "lower")
-                add("fairness_deadline", alpha, delta, "row_d", baseline, "jain_accepted_count_all_50",
-                    lambda s: s["jain_accepted_count_all_50"], "higher")
-                add("fairness_deadline", alpha, delta, "row_d", baseline, "nonempty_round_overrun_rate",
-                    lambda s: s["nonempty_round_overrun_rate"], "lower")
-            for left, right, endpoint, getter, direction in (
-                ("row_b", "row_a", "true_accepted_raw_positive_shortfall_mean_all_50",
-                 lambda s: s.get("true_accepted_raw_positive_shortfall_mean_all_50"), "lower"),
-                ("row_c", "row_b", "ga_feasible_offspring_yield",
-                 lambda s: s.get("ga_feasible_offspring_yield"), "higher"),
-                ("row_d", "row_c", "initial_memory_fitness_gain_mean",
-                 lambda s: s.get("initial_memory_fitness_gain_mean"), "higher"),
-            ):
-                add("ablation", alpha, delta, left, right, endpoint, getter, direction)
-                add("ablation", alpha, delta, left, right, "final_validation_accuracy",
-                    lambda s: s["final_validation"]["sample_weighted_accuracy"], "higher")
-    planned = {"learning": 60, "fairness_deadline": 60, "ablation": 36}
+
+    comparisons = (("row_c", "greedy_accepted"), ("greedy_accepted", "greedy_invitation"),
+                   ("row_c", "row_b"), ("row_d", "row_c"))
+    if experiment == "extended_baselines":
+        comparisons = tuple((method, baseline) for method in ("row_d", "greedy_accepted")
+                            for baseline in EXTENDED_BASELINE_METHODS[:-2])
+    for alpha, delta in sorted(planned_replicates):
+        if experiment:
+            for left, right in comparisons:
+                for endpoint in ("jain_accepted_count_all_50", "jain_accepted_per_eligible_opportunity", "accepted"):
+                    add(experiment, alpha, delta, left, right, endpoint,
+                        lambda s, endpoint=endpoint: s.get(endpoint), "higher")
+                add(experiment, alpha, delta, left, right, "scheduler_seconds",
+                    lambda s: s.get("scheduler_seconds"), "lower")
+                add(experiment, alpha, delta, left, right, "final_validation_accuracy",
+                    lambda s: (s.get("final_validation") or {}).get("sample_weighted_accuracy"), "higher")
+                if not descriptive_only:
+                    add(experiment, alpha, delta, left, right, "final_weighted_test_accuracy",
+                        lambda s: (s.get("final_test") or {}).get("sample_weighted_accuracy"), "higher")
+            if experiment == "greedy_ablation":
+                add(experiment, alpha, delta, "row_c", "row_b", "ga_feasible_offspring_yield",
+                    lambda s: s.get("ga_feasible_offspring_yield"), "higher")
+            continue
+        for baseline in BASELINES:
+            add("learning", alpha, delta, "row_d", baseline, "final_weighted_test_accuracy",
+                lambda s: (s.get("final_test") or {}).get("sample_weighted_accuracy"), "higher")
+            add("learning", alpha, delta, "row_d", baseline, "restricted_rounds_to_sustained_10pct",
+                lambda s: s.get("restricted_rounds_to_target"), "lower")
+            add("fairness_deadline", alpha, delta, "row_d", baseline, "jain_accepted_count_all_50",
+                lambda s: s.get("jain_accepted_count_all_50"), "higher")
+            add("fairness_deadline", alpha, delta, "row_d", baseline, "nonempty_round_overrun_rate",
+                lambda s: s.get("nonempty_round_overrun_rate"), "lower")
+        for left, right, endpoint, getter, direction in (
+            ("row_b", "row_a", "true_accepted_raw_positive_shortfall_mean_all_50",
+             lambda s: s.get("true_accepted_raw_positive_shortfall_mean_all_50"), "lower"),
+            ("row_c", "row_b", "ga_feasible_offspring_yield",
+             lambda s: s.get("ga_feasible_offspring_yield"), "higher"),
+            ("row_d", "row_c", "initial_memory_fitness_gain_mean",
+             lambda s: s.get("initial_memory_fitness_gain_mean"), "higher"),
+        ):
+            add("ablation", alpha, delta, left, right, endpoint, getter, direction)
+            add("ablation", alpha, delta, left, right, "final_validation_accuracy",
+                lambda s: (s.get("final_validation") or {}).get("sample_weighted_accuracy"), "higher")
+    if descriptive_only:
+        return {"families": families, "descriptive_only": True}
+    planned = ({experiment: len(families[experiment])} if experiment
+               else {"learning": 60, "fairness_deadline": 60, "ablation": 36})
+    available = {}
     for name, records in families.items():
-        _holm(records, planned[name])
+        complete = [record for record in records if record["status"] == "complete"]
+        _holm(complete, planned[name])
+        available[name] = len(complete)
     return {"families": families, "planned_hypotheses": planned,
-            "available_hypotheses": {key: len(value) for key, value in families.items()},
-            "wilcoxon_minimum_two_sided_p_with_8_nonzero_pairs": 0.0078125,
+            "available_hypotheses": available,
             "multiplicity_note": "Holm families are applied across all six conditions; absent pairs remain explicitly unavailable."}
 
 
@@ -419,7 +524,7 @@ def initialize_root(root: Path, config_path: Path, config: Mapping[str, Any],
     root.mkdir(parents=True, exist_ok=True)
     source_files = (
         "federation.py", "gradient_coverage.py", "target_accounting.py",
-        "baselines.py", "capacity_reference.py", "evaluation_config.py",
+        "baselines.py", "extended_baselines.py", "capacity_reference.py", "evaluation_config.py",
         "deadlines.py", "femnist_evaluation.py", "direct_ga.py",
         "dropout.py", "training_runtime.py", "evaluation_methods.py",
         "calibration.py", "direct_scheduler.py",
@@ -438,10 +543,17 @@ def initialize_root(root: Path, config_path: Path, config: Mapping[str, Any],
     write_json(root / "plan.json", {"identity": identity, "runs": plan})
 
 
-def execute(config_path: Path, *, smoke: bool, resume: bool, limit: int | None = None) -> Path:
+def execute(config_path: Path, *, smoke: bool, resume: bool, limit: int | None = None,
+            output_root: Path | None = None, greedy_ablation: bool = False,
+            extended_baselines: bool = False) -> Path:
     config = load_config(config_path)
-    plan = build_plan(config, smoke=smoke)
-    root = Path(config["smoke_output_root"] if smoke else config["output_root"]).resolve()
+    plan = build_plan(config, smoke=smoke, greedy_ablation=greedy_ablation, extended_baselines=extended_baselines)
+    configured_root = Path(config["smoke_output_root"] if smoke else config["output_root"])
+    if greedy_ablation:
+        configured_root = configured_root.with_name(configured_root.name + "-greedy-ablation")
+    if extended_baselines:
+        configured_root = configured_root.with_name(configured_root.name + "-extended-baselines")
+    root = (output_root if output_root is not None else configured_root).resolve()
     initialize_root(root, config_path, config, plan, smoke, resume)
     torch.set_num_threads(config["intraop_threads"])
     torch.set_num_interop_threads(config["interop_threads"])
@@ -479,7 +591,7 @@ def execute(config_path: Path, *, smoke: bool, resume: bool, limit: int | None =
     return root
 
 
-def aggregate(root: Path) -> Path:
+def aggregate(root: Path, *, output: Path | None = None) -> Path:
     root = root.resolve()
     manifest = json.loads((root / "manifest.json").read_text())
     plan_doc = json.loads((root / "plan.json").read_text())
@@ -498,10 +610,20 @@ def aggregate(root: Path) -> Path:
         run_document = json.loads(
             (root / "runs" / rows[0]["run"]["run_id"] / "run.json").read_text())
         config = run_document.get("configuration")
+    smoke = manifest["plan_identity"]["smoke"]
+    experiment = manifest["plan_identity"].get("experiment")
     result = {"plan_identity": manifest["plan_identity"], "complete": len(rows),
               "expected": len(plan_doc["runs"]), "partial": bool(incomplete),
               "completed_runs": rows, "incomplete_runs": incomplete,
-              "paired_analysis": _analysis(rows, config) if config and not manifest["plan_identity"]["smoke"] else None}
+              "paired_analysis": (_analysis(rows, config, plan_doc["runs"], descriptive_only=smoke)
+                                  if config and (experiment or not smoke) else None)}
+    if output is not None:
+        output = output.resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with output.open("x", encoding="utf-8") as stream:
+            json.dump(result, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+        return output
     path = root / "aggregation.json"
     write_json(path, result)
     return path
@@ -545,17 +667,29 @@ def main() -> None:
     action.add_argument("--aggregate", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--output-root", type=Path, help="save smoke or full runs in this directory")
+    parser.add_argument("--aggregation-output", type=Path, help="save --aggregate to a new JSON file")
+    study = parser.add_mutually_exclusive_group()
+    study.add_argument("--greedy-ablation", action="store_true", help="run the five shared-objective ablation arms")
+    study.add_argument("--extended-baselines", action="store_true", help="compare the additional baseline adapters")
     args = parser.parse_args()
+    if args.output_root is not None and not (args.smoke or args.execute):
+        parser.error("--output-root requires --smoke or --execute")
+    if args.aggregation_output is not None and args.aggregate is None:
+        parser.error("--aggregation-output requires --aggregate")
     config = load_config(args.config.resolve())
     if args.aggregate:
-        print(json.dumps({"aggregation": str(aggregate(args.aggregate))}, indent=2)); return
+        print(json.dumps({"aggregation": str(aggregate(args.aggregate, output=args.aggregation_output))}, indent=2)); return
     smoke = bool(args.smoke)
-    plan = build_plan(config, smoke=smoke)
+    plan = build_plan(config, smoke=smoke, greedy_ablation=args.greedy_ablation,
+                      extended_baselines=args.extended_baselines)
     if args.plan or args.dry_run:
         payload = {"identity": _plan_identity(config, plan, smoke), "runs": plan,
                    "replay_support": audit_replay_support(config)}
         print(json.dumps(payload, indent=2)); return
-    root = execute(args.config.resolve(), smoke=smoke, resume=args.resume, limit=args.limit)
+    root = execute(args.config.resolve(), smoke=smoke, resume=args.resume, limit=args.limit,
+                   output_root=args.output_root, greedy_ablation=args.greedy_ablation,
+                   extended_baselines=args.extended_baselines)
     print(json.dumps({"output_root": str(root), "aggregation": str(root / "aggregation.json")}, indent=2))
 
 

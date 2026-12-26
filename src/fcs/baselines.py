@@ -53,6 +53,8 @@ class PolicyFeedback:
     duration_seconds: float
     loss_squared_sum: float | None = None
     loss_observations: int = 0
+    training_loss: float | None = None
+    gradient: np.ndarray | None = None
 
     @property
     def rms_loss(self) -> float | None:
@@ -88,6 +90,7 @@ def adapt_native_proposal(
     deadline: DeadlineConfig,
     metadata_seconds: float,
     evidence: Mapping[str, Any],
+    *, scheduler_seconds: float | None = None,
 ) -> BaselineDecision:
     """One deterministic priority-preserving feasibility scan; never random repair."""
     accepted: list[str] = []
@@ -107,15 +110,16 @@ def adapt_native_proposal(
             continue
         candidate = tuple(sorted((*accepted, client)))
         fit = evaluate_deadline_group(
-            candidate, resources, deadline, metadata_seconds=metadata_seconds
+            candidate, resources, deadline, metadata_seconds=metadata_seconds, scheduler_seconds=scheduler_seconds
         )
         if fit.feasible:
             accepted.append(client)
         else:
             excluded[client] = fit.reasons
     final = tuple(sorted(accepted))
-    final_fit = evaluate_deadline_group(final, resources, deadline, metadata_seconds=metadata_seconds)
-    if not final_fit.feasible:
+    final_fit = evaluate_deadline_group(final, resources, deadline, metadata_seconds=metadata_seconds,
+                                        scheduler_seconds=scheduler_seconds)
+    if not final_fit.feasible and (final or scheduler_seconds is None):
         raise RuntimeError("baseline adapter emitted an infeasible group")
     return BaselineDecision(policy_name, tuple(proposal), final, excluded, evidence)
 
@@ -502,7 +506,10 @@ POLICIES = {
 
 
 def create_baseline_policy(name: str, population: Sequence[BaselineClient], seed: int) -> BaselinePolicy:
+    from .extended_baselines import EXTENDED_POLICIES
+
     try:
-        return POLICIES[name](population, seed)
+        policy = (POLICIES | EXTENDED_POLICIES)[name]
     except KeyError as error:
         raise ValueError(f"unknown baseline policy: {name}") from error
+    return policy(population, seed)
