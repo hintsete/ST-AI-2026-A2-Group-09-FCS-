@@ -1,0 +1,13 @@
+# Base settings of the real-data pilot. Partition 101 is never used in the main study.
+# fcs.revision.pilot varies learning_rate, then request_rate; see PILOT_KAGGLE.md.
+study_id: pilot
+output_root: experimental-revision/results/pilot
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga]
+alphas: [0.1]
+partitions: [101]

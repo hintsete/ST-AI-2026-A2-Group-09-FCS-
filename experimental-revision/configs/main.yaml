@@ -1,0 +1,14 @@
+# Main study: 2 datasets x 2 alphas x 20 partitions x 11 methods = 880 runs.
+# learning_rate and request_rate were fixed from the pilot of 24 December 2026 (code 43cb67a6f29d, partition 101).
+study_id: main
+ready: true
+output_root: experimental-revision/results/main
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1, expect_data: 943cd88a51ed}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga]
+alphas: [0.1, 0.5]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]

@@ -35,3 +35,14 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+
+# Revision study: prepared data and raw runs stay local
+/experimental-revision/data/
+/experimental-revision/results/
+/experimental-revision/kaggle/*.zip
+
+# Local writing aids and export bundles are not repository artifacts
+/exports/
+/PAPER_REVISION_EVIDENCE_FOR_CHATGPT.md
+/docs/paper_evidence/current_study/
+/experimental-revision/*.md

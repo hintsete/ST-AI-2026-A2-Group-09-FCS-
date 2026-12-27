@@ -1,0 +1,14 @@
+# Short main study for the 26 December 2026 deadline. The full plan stays in main.yaml.
+# 12 partitions x (CIFAR-10 at two alphas + FEMNIST at one) x 11 methods = 396 runs of 100 rounds.
+study_id: main_short
+ready: false   # set to true only after the pilot has fixed both learning rates and request_rate
+output_root: experimental-revision/results/main_short
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1, expect_data: 943cd88a51ed}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74, alphas: [0.1]}
+clients: 300
+clients_per_round: 10
+rounds: 100
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga]
+alphas: [0.1, 0.5]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]

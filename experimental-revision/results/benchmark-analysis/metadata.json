@@ -1,0 +1,45 @@
+{
+  "schema": "scheduler-scalability-summary-v1",
+  "training_performed": false,
+  "availability": "published traces",
+  "clients": [
+    50,
+    100,
+    200,
+    300,
+    500
+  ],
+  "methods": [
+    "longfed",
+    "ga",
+    "fedcsga",
+    "fedfair3",
+    "random",
+    "fedcs",
+    "divfl",
+    "oort",
+    "greedy",
+    "rbcsf",
+    "powd"
+  ],
+  "rounds_per_repeat": 20,
+  "warmup_rounds": 3,
+  "repeats": 5,
+  "observations_per_method_and_size": 100,
+  "timing_boundary": "declare_reports + prepare_selection + receive_feedback; excludes candidate construction and synthetic report generation",
+  "source_commit": "be8556c7a39767cdcfcd63e3115a8d6f98811ed5",
+  "trace_sha256": {
+    "environment.json": "4edbe6990ec92703dd57935ecc436456d9d4da6a2a9b0d66c35fe8723813db5c",
+    "upload_variation.npz": "a32b631c23e495a79d1286a5f2363b9a6d963e609527c2df440d34918c26107b"
+  },
+  "raw_csv_sha256": "4391444211942dd33c62b0df45c49717efd3d23507e6e3c322823aa1583c54c9",
+  "summary_csv_sha256": "b100b4a566a5a36fd245f2ba1a1c3ed97b8ec8b6e24b7a89690f75f6f2d9a44d",
+  "machine": {
+    "processor": "x86_64",
+    "system": "Linux-6.17.4-76061704-generic-x86_64-with-glibc2.35",
+    "python": "3.10.12",
+    "numpy": "1.26.4",
+    "rounds": 20,
+    "repeats": 5
+  }
+}

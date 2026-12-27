@@ -1,0 +1,14 @@
+# Loose and tight pressure; the moderate level comes from main.yaml.
+# 1 dataset x 1 alpha x 2 levels x 10 partitions x 11 methods = 220 runs.
+study_id: deadlines
+ready: false   # set to true only after the pilot has fixed learning_rate and request_rate
+output_root: experimental-revision/results/deadlines
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga]
+alphas: [0.5]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+pressures: [loose, tight]
