@@ -11,6 +11,17 @@ The evaluated full method is named `ga` in configurations and result files and i
 labelled **Full method (ours, GA + archive)** in the tables. The implementation is
 in [`src/fcs/revision/`](src/fcs/revision/).
 
+## Key result
+
+Across all four CIFAR-10/FEMNIST heterogeneity conditions, the full method
+improved accepted-update Jain fairness over FedCS by **0.050--0.060** and
+eligibility-normalized Jain fairness by **0.121--0.158**; every comparison
+remained supported after Holm correction (`p <= 0.00058`). Genetic search also
+improved its greedy incumbent's scheduling objective in **70.8%--77.5% of
+rounds**. These gains were not universal across every baseline or endpoint, and
+they came with higher scheduling overhead; the detailed tables below retain both
+the advantages and tradeoffs.
+
 ## What this artifact evaluates
 
 The main study compares 11 schedulers:
@@ -64,13 +75,11 @@ method except for deadline misses, where a negative value is better.
 | Final test accuracy | LongFed | FEMNIST/0.1 | +6.49 pp | 0.0223 |
 | Deadline-miss rate | Greedy counterpart | FEMNIST/0.1 | -1.70 pp | 0.0170 |
 
-The genetic search improved its greedy incumbent's objective in 70.8%--77.5% of
-evaluated rounds, with mean relative objective gains of 15.3%--23.2%. In the
-frozen paired analysis, the full method had higher accepted-update Jain fairness
-than FedCS in all four conditions. It was not uniformly fairest: Random, Pow-d,
-and the FedFair3 selection adapter were better in some conditions. Accuracy gains
-were also condition-specific; the study does not establish general accuracy,
-convergence, or state-of-the-art superiority.
+The mean relative objective gain over the greedy incumbent was 15.3%--23.2%.
+The full method was not uniformly fairest: Random, Pow-d, and the FedFair3
+selection adapter were better in some conditions. Accuracy gains were also
+condition-specific; the study does not establish general accuracy, convergence,
+or state-of-the-art superiority.
 
 The component study contains 240 analysis inputs. Accepted-update credit, repair,
 and persistent memory changed different parts of the mechanism. Repair improved
@@ -96,9 +105,9 @@ compared with 40.02 ms for its greedy counterpart and 0.70--2.10 ms for the
 most lightweight external baselines. These measurements were below the configured 0.740-second
 scheduler reserve, but they show the cost of genetic search clearly.
 
-![Median scheduler time by client population](experimental-revision/results/benchmark-analysis/scheduler_runtime.png)
-
-Raw measurements, machine metadata, and the frozen summary are available under
+Raw measurements, machine metadata, the frozen summary, and the optional
+[scheduler-scaling figure](experimental-revision/results/benchmark-analysis/scheduler_runtime.png)
+are available under
 [`experimental-revision/results/`](experimental-revision/results/).
 
 ### Capacity-pressure pilot
