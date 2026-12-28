@@ -1,0 +1,9 @@
+{
+  "planned_runs": 5,
+  "finished_runs": 0,
+  "incomplete_blocks_left_out": 0,
+  "partitions_per_condition": {},
+  "blocks_run_on_mixed_devices": 0,
+  "diverged_runs": [],
+  "complete": false
+}
