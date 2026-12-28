@@ -201,6 +201,8 @@ pinned raw input before processing it.
 
 ## Reproduce the experiments
 
+The [AUSR experiment guide](docs/AUSR_PHASE_1_2.md) covers the 10-round FEMNIST smoke test, the one- and three-partition pilots, and their round metrics.
+
 ### Check the plan without training
 
 ```bash

@@ -15,6 +15,7 @@ venv/
 # Downloaded sources and new runs
 /data/raw/
 /data/environment/raw/
+/data/experiment/processed/flhetbench/upload_variation.npz
 /data/revision/
 # Experiment outputs remain local. Compact, reviewed evidence belongs under docs/.
 /outputs/

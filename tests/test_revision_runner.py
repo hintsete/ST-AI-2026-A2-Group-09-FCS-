@@ -75,7 +75,8 @@ def test_run_resume_and_analysis(tmp_path, capsys):
     first = json.loads((tmp_path / "out/runs" / runs[0]["run_id"] / "summary.json").read_text())
     assert run.execute(plan, runs, CPU, None) == 2  # only the missing runs
     again, _ = run.run_one(plan, runs[0], load_task("synthetic", None, CPU))
-    timing = {"host_seconds", "scheduler_seconds_total", "scheduler_seconds_median", "software",
+    timing = {"host_seconds", "scheduler_seconds_total", "scheduler_seconds_median",
+              "scheduler_runtime_ms_total", "scheduler_runtime_ms_median", "software",
               "reserve_exceeded_rounds"}
     assert ({k: v for k, v in first.items() if k not in timing}
             == {k: v for k, v in again.items() if k not in timing})
@@ -85,7 +86,7 @@ def test_run_resume_and_analysis(tmp_path, capsys):
         assert sum(row["accepted_counts"].values()) == row["accepted"]
     for partition in (1, 2):
         block = [r for r in rows if r["partition"] == partition]
-        for key in ("partition_sha256", "initial_val", "eligible_counts", "deadline"):
+        for key in ("partition_sha256", "initial_val", "initial_model_sha256", "seeds", "eligible_counts", "deadline"):
             assert all(r[key] == block[0][key] for r in block)
         assert len({json.dumps(r["accepted_counts"], sort_keys=True) for r in block}) == 3  # methods differ
     blocks, skipped = analyse.complete_blocks(plan, rows)
@@ -94,6 +95,34 @@ def test_run_resume_and_analysis(tmp_path, capsys):
         run.execute(study(tmp_path / "out", request_rate=0.5), runs[:1], CPU, None)
     (tmp_path / "out/runs" / runs[5]["run_id"]).rename(tmp_path / "gone")
     assert analyse.complete_blocks(plan, analyse.load_runs(plan))[1] == 1
+
+
+def test_ausr_round_telemetry(tmp_path):
+    plan = study(tmp_path, methods=["ga"], upload_variation=False)
+    summary, rounds = run.run_one(plan, run.plan(plan)[0], load_task("synthetic", None, CPU))
+    assert sum(r["selected_count"] for r in rounds) == summary["invited"] > 0
+    assert sum(r["accepted_count"] for r in rounds) == summary["accepted"] > 0
+    assert sum(r["deadline_misses"] for r in rounds) == summary["deadline_misses"]
+    assert sum(r["dropout"] for r in rounds) == summary["dropout"]
+    assert summary["dropout_rate"] == summary["dropout"] / summary["invited"]
+    for key in ("jain_accepted", "jain_eligibility_normalised"):
+        assert rounds[-1][key] == summary[key]
+    assert all(r["test"] is None for r in rounds[:-2])
+    assert summary["test_accuracy"] == np.mean([r["test"]["accuracy"] for r in rounds[-2:]])
+    assert summary["scheduler_runtime_ms_median"] == pytest.approx(1000 * summary["scheduler_seconds_median"])
+    assert summary["queue_backlog_total_final"] == rounds[-1]["search"]["queue_backlog_total"]
+    assert summary["fitness_requests_total"] == sum(r["search"]["fitness_requests"] for r in rounds)
+    assert summary["objective_evaluations_total"] == sum(r["search"]["objective_evaluations"] for r in rounds)
+    assert summary["repair_count_total"] == sum(r["search"]["repair_count"] for r in rounds)
+    assert summary["gradient_report_attempted_bytes_total"] > 0
+    for r in rounds:
+        assert 0 <= r["gradient_report_upload_seconds"] <= r["report_seconds"]
+        assert 0 <= r["gradient_report_valid_bytes"] <= r["gradient_report_attempted_bytes"]
+        assert r["search"]["fitness_requests"] == (504 if r["candidates"] >= 2 else r["candidates"])
+        for count, rate in (("deadline_misses", "deadline_miss_rate"), ("dropout", "dropout_rate")):
+            assert r[rate] == (r[count] / r["selected_count"] if r["selected_count"] else None)
+    rows = analyse.describe(plan, {("synthetic", "moderate", 0.5): {1: {"ga": summary}}})
+    assert rows[0]["objective_evaluations_total_mean"] == summary["objective_evaluations_total"]
 
 
 def test_shards_cover_the_plan_once():
@@ -125,6 +154,21 @@ def test_all_configs_load():
     assert not pilot & main
 
 
+def test_ausr_femnist_presets_share_partition_and_settings():
+    folder = Path("experimental-revision/configs")
+    smoke, pilot, extended = [run.load_study(folder / f"ausr_femnist_{name}.yaml")
+                              for name in ("smoke", "pilot", "extended")]
+    assert [(s.rounds, s.partitions) for s in (smoke, pilot, extended)] == [
+        (10, [101]), (100, [101]), (100, [101, 102, 103])]
+    assert len({s.output_root for s in (smoke, pilot, extended)}) == 3
+    assert smoke.tasks == pilot.tasks == extended.tasks
+    assert run.setting_conflicts(smoke, pilot) == ["rounds: 10 / 100"]
+    assert not run.setting_conflicts(pilot, extended)
+    assert run.plan(smoke)[0] == run.plan(pilot)[0] == run.plan(extended)[0]
+    for item in run.plan(extended):
+        assert (item["task"], item["alpha"], item["method"]) == ("femnist", 0.1, "ga")
+
+
 def test_statistics_match_scipy():
     from scipy.stats import wilcoxon
     rng = np.random.default_rng(1)
@@ -142,6 +186,20 @@ def test_changed_traces_are_refused(tmp_path):
         (tmp_path / name).write_bytes((folder / name).read_bytes())
     with (tmp_path / "environment.json").open("ab") as stream:
         stream.write(b" ")
+    with pytest.raises(RuntimeError, match="pinned"):
+        verify_traces(tmp_path)
+
+
+def test_equivalent_upload_archive_is_accepted_but_changed_samples_are_refused(tmp_path):
+    folder = run.ENVIRONMENT.parent
+    (tmp_path / "environment.json").write_bytes(run.ENVIRONMENT.read_bytes())
+    with np.load(folder / "upload_variation.npz", allow_pickle=False) as archive:
+        arrays = dict(archive)
+    rebuilt = tmp_path / "upload_variation.npz"
+    np.savez(rebuilt, **arrays)
+    assert verify_traces(tmp_path) == verify_traces(folder)
+    arrays["speed_ratio"][0] *= 2
+    np.savez(rebuilt, **arrays)
     with pytest.raises(RuntimeError, match="pinned"):
         verify_traces(tmp_path)
 

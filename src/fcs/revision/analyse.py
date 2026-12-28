@@ -26,6 +26,13 @@ ENDPOINTS = {  # endpoint: higher is better
 }
 TESTED = ("jain_accepted", "jain_eligibility_normalised", "test_accuracy", "deadline_miss_rate")
 REPORTED = (*ENDPOINTS, "scheduler_seconds_median", "clients_with_an_accepted_update", "never_eligible_clients")
+TELEMETRY_REPORTED = (
+    "invited", "deadline_misses", "dropout", "dropout_rate", "scheduler_runtime_ms_median",
+    "selected_count_mean", "accepted_count_mean", "gradient_report_upload_seconds_total",
+    "gradient_report_attempted_bytes_total", "gradient_report_valid_bytes_total", "queue_backlog_total_mean",
+    "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
+    "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",
+)
 
 
 def load_runs(study: Study) -> list[dict[str, Any]]:
@@ -113,12 +120,15 @@ def comparisons(study: Study, blocks: dict, references: Sequence[str]) -> list[d
 
 def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
     table = []
+    has_telemetry = any("scheduler_runtime_ms_median" in run for condition in blocks.values()
+                        for methods in condition.values() for run in methods.values())
+    endpoints = (*REPORTED, *TELEMETRY_REPORTED) if has_telemetry else REPORTED
     for (task, pressure, alpha), block in blocks.items():
         for method in study.methods:
             row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
                    "label": LABELS[method], "partitions": len(block)}
-            for endpoint in REPORTED:
-                values = [b[method][endpoint] for b in block.values() if b[method][endpoint] is not None]
+            for endpoint in endpoints:
+                values = [value for b in block.values() if (value := b[method].get(endpoint)) is not None]
                 row[f"{endpoint}_mean"] = float(np.mean(values)) if values else None
                 row[f"{endpoint}_sd"] = float(np.std(values, ddof=1)) if len(values) > 1 else None
             table.append(row)

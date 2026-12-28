@@ -13,6 +13,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Sequence
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 
@@ -29,19 +30,37 @@ TRACE_SHA256 = {
     "environment.json": "4edbe6990ec92703dd57935ecc436456d9d4da6a2a9b0d66c35fe8723813db5c",
     "upload_variation.npz": "a32b631c23e495a79d1286a5f2363b9a6d963e609527c2df440d34918c26107b",
 }
+# Uncompressed NumPy members produced from the pinned raw MobiPerf input.
+# ZIP compression can vary across systems without changing the replay data.
+UPLOAD_MEMBERS_SHA256 = {
+    "speed_ratio.npy": "9dde9d00c8a46b56c65f38ce05252e4f7c1f64504ec39e108b8a13224461fedd",
+    "offsets.npy": "24484d04e0358ea2ce982af5b38c50f171ff41e8c79e8946c8fa6d70e5f0f1e8",
+}
 
 
 def verify_traces(folder: Path) -> dict[str, str]:
-    """Refuse to simulate with any trace files other than the pinned ones."""
+    """Check the pinned traces and return their canonical replay identity."""
     found = {}
     for name, expected in TRACE_SHA256.items():
         content = (Path(folder) / name).read_bytes()
         if name.endswith(".json"):  # a Windows checkout may hold CRLF; the content is the same
             content = content.replace(b"\r\n", b"\n")
-        found[name] = hashlib.sha256(content).hexdigest()
-        if found[name] != expected:
-            raise RuntimeError(f"{folder}/{name} is not the pinned trace file")
+        if hashlib.sha256(content).hexdigest() != expected:
+            if name != "upload_variation.npz" or not _matches_upload_members(Path(folder) / name):
+                raise RuntimeError(f"{folder}/{name} is not the pinned trace file")
+        found[name] = expected
     return found
+
+
+def _matches_upload_members(path: Path) -> bool:
+    try:
+        with ZipFile(path) as archive:
+            return sorted(archive.namelist()) == sorted(UPLOAD_MEMBERS_SHA256) and all(
+                hashlib.sha256(archive.read(name)).hexdigest() == expected
+                for name, expected in UPLOAD_MEMBERS_SHA256.items()
+            )
+    except (BadZipFile, NotImplementedError, RuntimeError):
+        return False
 
 
 def build_upload_variation(raw_upload: Path, processed: Path, output: Path) -> None:

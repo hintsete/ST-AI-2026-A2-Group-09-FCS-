@@ -31,9 +31,12 @@ from .environment import (
     PRESSURE_QUANTILES, VariableUploadEnvironment, deadline_from_traces, eligibility_counts, tiered_dropout,
     verify_traces,
 )
-from .metrics import fairness
-from .policies import create_policy
-from .tasks import Diverged, Learner, Partition, TaskData, dirichlet_partition, fedavg, head_payload_bytes, load_task, payload_bytes
+from .metrics import fairness, summarize_telemetry
+from .policies import AcceptedQueuePolicy, create_policy
+from .tasks import (
+    Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
+    load_task, payload_bytes,
+)
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CODE_FILES = (
@@ -139,8 +142,9 @@ def build_block(study: Study, spec: Mapping[str, Any], data_spec, labels: np.nda
 
     seeds = {name: seed(name) for name in
              ("traces", "upload", "dropout_tiers", "dropout", "model", "shuffle", "probe", "policy", "reference")}
+    seeds["partition"] = seed("partition", spec["task"])
     partition = dirichlet_partition(labels, clients=study.clients, alpha=spec["alpha"],
-                                    seed=seed("partition", spec["task"]), minimum=study.minimum_client_examples)
+                                    seed=seeds["partition"], minimum=study.minimum_client_examples)
     model = data_spec.factory()
     payload, head = payload_bytes(model), head_payload_bytes(model)
     environment = VariableUploadEnvironment(
@@ -182,7 +186,9 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
         options=study.method_options.get(spec["method"]))
     state = learner.state()
+    initial_model_sha256 = content_sha256({name: tensor.cpu().numpy() for name, tensor in state.items()})
     accepted_count = {c: 0 for c in ids}
+    eligible_count = dict.fromkeys(ids, 0)
     totals = dict.fromkeys(("invited", "accepted", "dropout", "availability_failed", "late",
                             "deadline_misses", "nonempty_rounds", "rounds_with_a_miss", "accepted_examples",
                             "reports", "reserve_exceeded_rounds"), 0)
@@ -193,11 +199,16 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         now = (round_id - 1) * study.round_seconds
         status = {c: environment.current_status(c, now) for c in ids}
         online = tuple(c for c in ids if status[c] == "eligible")
+        for c in online:
+            # Any online client with E_i > 0 meets the fixed singleton resource limits.
+            eligible_count[c] += block.eligible[c] > 0
         request = policy.declare_reports(round_id, online, study.clients_per_round)
 
         # Reports: modelled time on the shared uplink, before the group is chosen.
         size = block.head_payload if request.kind == "gradient_probe" else request.payload_bytes_each
         metadata_seconds, reporters = 0.0, set(online)
+        gradient_report_upload_seconds = 0.0
+        gradient_report_attempted_bytes = gradient_report_valid_bytes = 0
         if request.client_ids:
             def work(c):
                 multiplier = environment.clients[c].computation_multiplier
@@ -218,6 +229,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             metadata_seconds = min(metadata.reserved_phase_seconds, deadline.metadata_cutoff_seconds)
             reporters = set(metadata.valid_report_client_ids)
             totals["reports"] += len(request.client_ids)
+            if request.kind == "gradient_probe":
+                gradient_report_upload_seconds = max(0.0, metadata_seconds - metadata.parallel_compute_seconds)
+                gradient_report_attempted_bytes = size * metadata.attempted_count
+                gradient_report_valid_bytes = size * metadata.valid_report_count
         dispatch = now + metadata_seconds + deadline.scheduler_reserve_seconds
         candidates = {}
         for c in online:
@@ -269,11 +284,13 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
 
         for c in trained:
             accepted_count[c] += 1
+        invited_count = len(group)
         misses = sum(o.deadline_miss for o in outcomes)
-        totals["invited"] += len(group)
+        dropouts = sum(o.status == "dropout" for o in outcomes)
+        totals["invited"] += invited_count
         totals["accepted"] += len(trained)
         totals["accepted_examples"] += sum(r.examples for r in trained.values())
-        totals["dropout"] += sum(o.status == "dropout" for o in outcomes)
+        totals["dropout"] += dropouts
         totals["availability_failed"] += sum(o.status == "availability_failed" for o in outcomes)
         totals["late"] += sum(o.status == "late_return" for o in outcomes)
         totals["deadline_misses"] += misses
@@ -281,22 +298,36 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         totals["rounds_with_a_miss"] += misses > 0
         totals["reserve_exceeded_rounds"] += elapsed > deadline.scheduler_reserve_seconds
         validation = learner.evaluate(state, "val")
+        test = None
         if round_id > study.rounds - study.test_last_rounds:
-            tests.append(learner.evaluate(state, "test"))
+            test = learner.evaluate(state, "test")
+            tests.append(test)
         evidence = decision.evidence
         similarity = policy.diagnostics() if hasattr(policy, "diagnostics") else {}
+        backlog = {}
+        if isinstance(policy, AcceptedQueuePolicy):
+            backlog = {"queue_backlog_total": float(policy.queue.sum()),
+                       "queue_backlog_mean": float(policy.queue.mean()),
+                       "queue_backlog_max": float(policy.queue.max())}
         rounds.append({
             "round": round_id, "online": len(online), "candidates": len(candidates), "selected": list(group),
             "accepted": sorted(trained), "statuses": {o.client_id: o.status for o in outcomes},
-            "deadline_misses": misses, "report_seconds": metadata_seconds,
+            "selected_count": invited_count, "accepted_count": len(trained),
+            **fairness(accepted_count, eligible_count),
+            "deadline_misses": misses, "deadline_miss_rate": misses / invited_count if invited_count else None,
+            "dropout": dropouts, "dropout_rate": dropouts / invited_count if invited_count else None,
+            "report_seconds": metadata_seconds, "gradient_report_upload_seconds": gradient_report_upload_seconds,
+            "gradient_report_attempted_bytes": gradient_report_attempted_bytes,
+            "gradient_report_valid_bytes": gradient_report_valid_bytes,
             "planned_upload_seconds": sum(clients[c].upload_seconds for c in group),
             "completion_seconds": max((o.unconstrained_completion_seconds for o in outcomes), default=None),
-            "scheduler_host_seconds": elapsed, "val": validation,
+            "scheduler_host_seconds": elapsed, "scheduler_runtime_ms": 1000 * elapsed,
+            "val": validation, "test": test,
             **({"similarity": similarity} if similarity else {}),
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
-                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total")
-                if k in evidence},
+                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total",
+                "objective_evaluations", "repair_count", "repair_removals") if k in evidence} | backlog,
         })
         if progress and round_id % 50 == 0:
             progress(f"    round {round_id}/{study.rounds}  val {validation['accuracy']:.3f}")
@@ -308,6 +339,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
     summary = {
         **spec, **totals, **fairness(accepted_count, block.eligible),
         "deadline_miss_rate": totals["deadline_misses"] / invited if invited else None,
+        "dropout_rate": totals["dropout"] / invited if invited else None,
         "acceptance_rate": totals["accepted"] / invited if invited else None,
         "rounds_with_a_miss_rate": totals["rounds_with_a_miss"] / totals["nonempty_rounds"]
         if totals["nonempty_rounds"] else None,
@@ -317,6 +349,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "test_rounds_averaged": len(tests),
         "scheduler_seconds_total": float(np.sum(scheduler_seconds)),
         "scheduler_seconds_median": float(np.median(scheduler_seconds)),
+        **summarize_telemetry(rounds),
         # A round in which every candidate is selected cannot tell two methods apart.
         "took_everyone_share": float(np.mean([len(r["selected"]) == r["candidates"] for r in offered]))
         if offered else None,
@@ -330,6 +363,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "largest_val_class": float(data.y["val"].bincount().max()) / len(data.y["val"]),
         "accepted_counts": accepted_count, "eligible_counts": block.eligible,
         "deadline": asdict(deadline), "payload_bytes": block.payload,
+        "initial_model_sha256": initial_model_sha256, "seeds": dict(block.seeds),
         "partition_sha256": block.partition.sha256, "partition_moved_examples": block.partition.moved_examples,
         "host_seconds": time.perf_counter() - started, "device": str(data.device),
         "device_name": torch.cuda.get_device_name(data.device) if data.device.type == "cuda" else "cpu",

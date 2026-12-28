@@ -63,6 +63,13 @@ class GroupProblem:
         self.weight = float(coverage_weight)
         self._scores: dict[Group, Scored] = {}
         self._priority: list[tuple] | None = None
+        self.repair_count = 0
+        self.repair_removals = 0
+
+    @property
+    def objective_evaluations(self) -> int:
+        """Number of group objective cache misses across the round."""
+        return len(self._scores)
 
     def feasible(self, group: Iterable[int]) -> bool:
         members = list(group)
@@ -104,6 +111,8 @@ class GroupProblem:
         while not self.feasible(members):
             members.remove(order[removed])
             removed += 1
+        self.repair_count += int(removed > 0)
+        self.repair_removals += removed
         return tuple(members), removed
 
     def greedy(self, per_second: bool = False) -> Scored:

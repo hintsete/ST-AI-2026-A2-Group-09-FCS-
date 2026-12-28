@@ -418,7 +418,8 @@ class AcceptedQueuePolicy(GradientPolicy):
             chosen, audit = result.selected, result.audit
         group = tuple(ids[i] for i in chosen.group)
         audit = {**audit, "coverage": chosen.coverage, "queue_service": chosen.queue,
-                 "queue_total": float(self.queue.sum())}
+                 "queue_total": float(self.queue.sum()), "objective_evaluations": problem.objective_evaluations,
+                 "repair_count": problem.repair_count, "repair_removals": problem.repair_removals}
         return BaselineDecision(self.policy_name, group, group, {}, audit)
 
     def receive_feedback(self, round_id, feedback):

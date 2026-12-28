@@ -1,4 +1,4 @@
-"""Fairness of accepted updates, raw and per opportunity."""
+"""Accepted-update fairness and round telemetry summaries."""
 
 from __future__ import annotations
 
@@ -31,4 +31,25 @@ def fairness(accepted: Mapping[str, int], eligible: Mapping[str, int]) -> dict:
         "never_eligible_clients": len(accepted) - len(reachable),
         "clients_with_an_accepted_update": sum(v > 0 for v in accepted.values()),
         "mean_acceptance_rate": float(np.mean(rates)) if rates else None,
+    }
+
+
+def summarize_telemetry(rounds: Sequence[dict]) -> dict:
+    search = [record["search"] for record in rounds if "objective_evaluations" in record["search"]]
+    totals = ("gradient_report_upload_seconds", "gradient_report_attempted_bytes", "gradient_report_valid_bytes",
+              "scheduler_runtime_ms")
+    return {
+        **{f"{key}_total": sum(record[key] for record in rounds) for key in totals},
+        "scheduler_runtime_ms_median": float(np.median([record["scheduler_runtime_ms"] for record in rounds])),
+        "selected_count_mean": sum(record["selected_count"] for record in rounds) / len(rounds),
+        "accepted_count_mean": sum(record["accepted_count"] for record in rounds) / len(rounds),
+        **{f"{key}_total": sum(record[key] for record in search)
+           for key in ("objective_evaluations", "repair_count", "repair_removals") if search},
+        "fitness_requests_total": sum(record["fitness_requests"] for record in search)
+        if search and "fitness_requests" in search[0] else None,
+        "objective_value_mean": float(np.mean([record["final_fitness"] for record in search])) if search else None,
+        "queue_backlog_total_mean": float(np.mean([record["queue_backlog_total"] for record in search]))
+        if search else None,
+        "queue_backlog_total_final": search[-1]["queue_backlog_total"] if search else None,
+        "queue_backlog_max": max((record["queue_backlog_max"] for record in search), default=None),
     }
