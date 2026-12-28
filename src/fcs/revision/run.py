@@ -31,8 +31,9 @@ from .environment import (
     PRESSURE_QUANTILES, VariableUploadEnvironment, deadline_from_traces, eligibility_counts, tiered_dropout,
     verify_traces,
 )
-from .metrics import fairness, summarize_telemetry
+from .metrics import fairness, summarize_objective_components, summarize_telemetry
 from .policies import AcceptedQueuePolicy, create_policy
+from .search import validate_objective_weights
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
@@ -70,6 +71,7 @@ class Study:
     minimum_client_examples: int = 20
     request_rate: float = 0.1
     coverage_weight: float = 1.0
+    queue_weight: float = 1.0
     method_options: dict[str, dict[str, Any]] = field(default_factory=dict)
     test_last_rounds: int = 10
     master_seed: int = 20261224
@@ -82,6 +84,10 @@ class Study:
             raise ValueError(f"pressures must come from {sorted(PRESSURE_QUANTILES)}")
         if not 1 <= self.test_last_rounds <= self.rounds or self.clients_per_round > self.clients:
             raise ValueError("invalid round or client counts")
+        validate_objective_weights(self.coverage_weight, self.queue_weight)
+        for options in self.method_options.values():
+            validate_objective_weights(options.get("coverage_weight", self.coverage_weight),
+                                       options.get("queue_weight", self.queue_weight))
         return self
 
     def settings(self) -> dict[str, Any]:
@@ -183,7 +189,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
     policy = create_policy(
         spec["method"], tuple(clients.values()), keyed_seed(block.seeds["policy"], "policy"),
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
-        coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
+        coverage_weight=study.coverage_weight, queue_weight=study.queue_weight,
+        reference_seed=block.seeds["reference"] % 2**32,
         options=study.method_options.get(spec["method"]))
     state = learner.state()
     initial_model_sha256 = content_sha256({name: tensor.cpu().numpy() for name, tensor in state.items()})
@@ -326,7 +333,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             **({"similarity": similarity} if similarity else {}),
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
-                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total",
+                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "weighted_coverage",
+                "weighted_queue_service", "queue_total",
                 "objective_evaluations", "repair_count", "repair_removals") if k in evidence} | backlog,
         })
         if progress and round_id % 50 == 0:
@@ -368,6 +376,9 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "host_seconds": time.perf_counter() - started, "device": str(data.device),
         "device_name": torch.cuda.get_device_name(data.device) if data.device.type == "cuda" else "cpu",
     }
+    if isinstance(policy, AcceptedQueuePolicy):
+        summary.update(coverage_weight=policy.coverage_weight, queue_weight=policy.queue_weight,
+                       **summarize_objective_components(rounds))
     return summary, rounds
 
 

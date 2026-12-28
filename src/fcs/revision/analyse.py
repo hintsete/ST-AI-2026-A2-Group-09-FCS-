@@ -17,6 +17,7 @@ import numpy as np
 
 from ..femnist_evaluation_statistics import exact_wilcoxon
 from ..reproducibility import keyed_seed
+from .metrics import OBJECTIVE_MAGNITUDES
 from .policies import LABELS
 from .run import Study, load_study, plan
 
@@ -32,6 +33,10 @@ TELEMETRY_REPORTED = (
     "gradient_report_attempted_bytes_total", "gradient_report_valid_bytes_total", "queue_backlog_total_mean",
     "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
     "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",
+)
+OBJECTIVE_REPORTED = (
+    "coverage_weight", "queue_weight", *OBJECTIVE_MAGNITUDES, "coverage_dominant_rounds",
+    "queue_dominant_rounds", "objective_component_tied_rounds", "queue_objective_share",
 )
 
 
@@ -123,6 +128,9 @@ def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
     has_telemetry = any("scheduler_runtime_ms_median" in run for condition in blocks.values()
                         for methods in condition.values() for run in methods.values())
     endpoints = (*REPORTED, *TELEMETRY_REPORTED) if has_telemetry else REPORTED
+    if any("weighted_queue_service_mean" in run for condition in blocks.values()
+           for methods in condition.values() for run in methods.values()):
+        endpoints = (*endpoints, *OBJECTIVE_REPORTED)
     for (task, pressure, alpha), block in blocks.items():
         for method in study.methods:
             row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
@@ -212,10 +220,16 @@ def main() -> None:
     parser.add_argument("--references", default="ga,greedy")
     parser.add_argument("--benchmark", type=Path)
     parser.add_argument("--output-root")
+    parser.add_argument("--methods", help="analyse a comma-separated subset of the planned methods")
     arguments = parser.parse_args()
     study = load_study(arguments.config)
     if arguments.output_root:
         study = Study(**{**study.__dict__, "output_root": arguments.output_root})
+    if arguments.methods:
+        methods = set(arguments.methods.split(","))
+        if not methods <= set(study.methods):
+            parser.error("unknown method for this study")
+        study = Study(**{**study.__dict__, "methods": [m for m in study.methods if m in methods]})
     rows = load_runs(study)
     blocks, skipped = complete_blocks(study, rows)
     arguments.output.mkdir(parents=True, exist_ok=True)

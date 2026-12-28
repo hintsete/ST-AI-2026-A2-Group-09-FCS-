@@ -22,7 +22,7 @@ from ..capacity_reference import build_reference_archive
 from ..deadlines import ResourceReservation
 from ..planner import PlannerConfig, solve_archive_mixture
 from ..reproducibility import keyed_seed
-from .search import GroupArchive, GroupProblem, SearchConfig, genetic_search
+from .search import GroupArchive, GroupProblem, SearchConfig, genetic_search, validate_objective_weights
 
 
 def similarity_matrix(vectors: np.ndarray) -> np.ndarray:
@@ -353,21 +353,24 @@ class AcceptedQueuePolicy(GradientPolicy):
 
     def __init__(self, population, seed, *, search="ga", credit="accepted", repair=True, memory=True,
                  request_rate=0.1, coverage_weight=1.0, reference_seed=0, estimator_p0=0.5,
-                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128):
+                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128,
+                 queue_weight=1.0):
         super().__init__(population, seed)
         if search not in ("greedy", "greedy_per_second", "ga") or credit not in ("accepted", "selection"):
             raise ValueError("unknown search or credit mode")
+        validate_objective_weights(coverage_weight, queue_weight)
         self.search, self.credit = search, credit
         base = search_config or SearchConfig()
         self.search_config = SearchConfig(**{**base.__dict__, "repair_enabled": repair, "memory_enabled": memory})
-        self.request_rate, self.coverage_weight = request_rate, coverage_weight
+        self.request_rate = request_rate
+        self.coverage_weight, self.queue_weight = float(coverage_weight), float(queue_weight)
         self.reference_seed, self.alpha = reference_seed, estimator_alpha
         self.ids = tuple(sorted(self.population))
         self.position = {key: i for i, key in enumerate(self.ids)}
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -408,7 +411,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         problem = GroupProblem(
             ids, similarity_matrix(vectors), self.queue[at], self.acceptance[at],
             [candidates[k].compute_seconds for k in ids], [candidates[k].upload_seconds for k in ids],
-            deadline, metadata_seconds, self.coverage_weight)
+            deadline, metadata_seconds, self.coverage_weight, self.queue_weight)
         if self.search != "ga":
             chosen = problem.greedy(per_second=self.search == "greedy_per_second")
             audit = {"final_fitness": chosen.fitness}
@@ -418,6 +421,8 @@ class AcceptedQueuePolicy(GradientPolicy):
             chosen, audit = result.selected, result.audit
         group = tuple(ids[i] for i in chosen.group)
         audit = {**audit, "coverage": chosen.coverage, "queue_service": chosen.queue,
+                 "weighted_coverage": self.coverage_weight * chosen.coverage,
+                 "weighted_queue_service": self.queue_weight * chosen.queue,
                  "queue_total": float(self.queue.sum()), "objective_evaluations": problem.objective_evaluations,
                  "repair_count": problem.repair_count, "repair_removals": problem.repair_removals}
         return BaselineDecision(self.policy_name, group, group, {}, audit)
@@ -432,7 +437,18 @@ class AcceptedQueuePolicy(GradientPolicy):
         super().receive_feedback(round_id, feedback)
 
 
+B0_OBJECTIVE_LABELS = {
+    "b0_wq1": "B0 / Queue weight 1.0",
+    "b0_wq05": "B0 / Queue weight 0.5",
+    "b0_wq2": "B0 / Queue weight 2.0",
+    "b0_wq025": "B0 / Queue weight 0.25",
+    "b0_coverage_only": "B0 / Coverage-only diagnostic",
+    "b0_queue_only": "B0 / Queue-only diagnostic",
+}
+
+
 LABELS = {
+    **B0_OBJECTIVE_LABELS,
     "random": "Random", "fedcs": "FedCS", "oort": "Oort", "powd": "Pow-d",
     "fedfair3": "FedFair3-S", "fedfair3_eq5": "FedFair3-S (Eq. 5)", "fedcsga": "FedCSGA",
     "rbcsf": "RBCS-F", "longfed": "LongFed", "divfl": "DivFL",
@@ -441,6 +457,7 @@ LABELS = {
     "greedy_cost": "Greedy by gain per upload second",
 }
 OWN = {
+    **{method: dict(search="ga", memory=False) for method in B0_OBJECTIVE_LABELS},
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
@@ -457,11 +474,12 @@ SIMPLE = {
 
 def create_policy(name: str, population: Sequence, seed: int, *, clients_per_round: int,
                   request_rate: float, coverage_weight: float = 1.0, reference_seed: int = 0,
-                  options: Mapping | None = None) -> BaselinePolicy:
+                  options: Mapping | None = None, queue_weight: float = 1.0) -> BaselinePolicy:
     options = dict(options or {})
     if name in OWN:
+        settings = {"coverage_weight": coverage_weight, "queue_weight": queue_weight, **OWN[name], **options}
         return AcceptedQueuePolicy(population, seed, request_rate=request_rate, reference_seed=reference_seed,
-                                   coverage_weight=coverage_weight, **{**OWN[name], **options})
+                                   **settings)
     if name == "rbcsf":
         # The source uses rate 0.15 with 8 of 40 clients, i.e. 0.75 of the average selection rate.
         options.setdefault("rate", 0.75 * min(1.0, clients_per_round / len(population)))

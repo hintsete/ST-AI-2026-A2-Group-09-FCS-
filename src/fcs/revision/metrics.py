@@ -7,6 +7,10 @@ from typing import Mapping, Sequence
 import numpy as np
 
 
+OBJECTIVE_COMPONENTS = ("coverage", "queue_service", "weighted_coverage", "weighted_queue_service")
+OBJECTIVE_MAGNITUDES = tuple(f"{key}_{stat}" for key in OBJECTIVE_COMPONENTS for stat in ("mean", "median", "max"))
+
+
 def jain(values: Sequence[float]) -> float | None:
     array = np.asarray(list(values), dtype=np.float64)
     square = len(array) * float(array @ array)
@@ -53,3 +57,16 @@ def summarize_telemetry(rounds: Sequence[dict]) -> dict:
         "queue_backlog_total_final": search[-1]["queue_backlog_total"] if search else None,
         "queue_backlog_max": max((record["queue_backlog_max"] for record in search), default=None),
     }
+
+
+def summarize_objective_components(rounds: Sequence[dict]) -> dict:
+    """Component scales for the selected cohort, including empty rounds."""
+    components = {key: np.asarray([row["search"][key] for row in rounds]) for key in OBJECTIVE_COMPONENTS}
+    summary = {f"{key}_{stat}": float(measure(values)) for key, values in components.items()
+               for stat, measure in (("mean", np.mean), ("median", np.median), ("max", np.max))}
+    coverage, queue = components["weighted_coverage"], components["weighted_queue_service"]
+    total = float(coverage.sum() + queue.sum())
+    return {**summary, "coverage_dominant_rounds": int(np.count_nonzero(coverage > queue)),
+            "queue_dominant_rounds": int(np.count_nonzero(queue > coverage)),
+            "objective_component_tied_rounds": int(np.count_nonzero(coverage == queue)),
+            "queue_objective_share": float(queue.sum()) / total if total else None}
