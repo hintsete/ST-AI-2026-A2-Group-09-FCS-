@@ -167,7 +167,7 @@ def build_block(study: Study, spec: Mapping[str, Any], data_spec, labels: np.nda
 
 
 def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Block | None = None,
-            progress=None, observer=None, evaluate_test=True) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+            progress=None, observer=None, evaluate_test=True, policy_factory=None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     started = time.perf_counter()
     task = data.spec
     block = block or build_block(study, spec, task, data.labels)
@@ -176,7 +176,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                       learning_rate=float(study.tasks[spec["task"]]["learning_rate"]),
                       probe_examples=study.probe_examples, probe_seed=block.seeds["probe"],
                       model_seed=block.seeds["model"])
-    policy = create_policy(
+    policy = (policy_factory or create_policy)(
         spec["method"], tuple(clients.values()), keyed_seed(block.seeds["policy"], "policy"),
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
         coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,

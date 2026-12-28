@@ -151,6 +151,10 @@ def test_shadow_detects_queue_influence_and_obeys_production_feasibility():
 
 
 def test_plan_is_exactly_four_fresh_paired_runs_without_loading_data(monkeypatch, tmp_path):
+    # A completed real audit may exist locally; this synthetic plan test owns no output.
+    actual_exists = Path.exists
+    audit_root = "outputs/queue-audit/queue-activity-dropout-p29001-v1"
+    monkeypatch.setattr(Path, "exists", lambda self: False if str(self) == audit_root else actual_exists(self))
     monkeypatch.setattr(audit, "source_identity", lambda: {})
     monkeypatch.setattr(run, "build_block", lambda *a: pytest.fail("plan constructed an environment/model"))
     monkeypatch.setattr(run, "Learner", lambda *a, **k: pytest.fail("plan constructed a learner"))
@@ -164,8 +168,7 @@ def test_plan_is_exactly_four_fresh_paired_runs_without_loading_data(monkeypatch
         assert [{k: v for k, v in r.items() if k not in ("method", "run_id")} for r in pair][0] == {
             k: v for k, v in pair[1].items() if k not in ("method", "run_id")}
     # No output is created by plan. Refuse any existing output root.
-    original_exists = Path.exists
-    monkeypatch.setattr(Path, "exists", lambda self: str(self) == study.output_root or original_exists(self))
+    monkeypatch.setattr(Path, "exists", lambda self: str(self) == study.output_root or actual_exists(self))
     with pytest.raises(FileExistsError, match="preserving existing"):
         audit.prepare(Path("experimental-revision/configs/queue_audit.yaml"))
 
