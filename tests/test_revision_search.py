@@ -77,6 +77,35 @@ def test_exact_and_never_worse_than_greedy():
         assert found.audit["fitness_requests"] == 24 * 21
 
 
+@pytest.mark.parametrize("n", [0, 1, 10, 22])
+def test_archive_disabled_ignores_supplied_archive_and_keeps_full_search(monkeypatch, n):
+    archive = GroupArchive()
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("archive access with memory disabled")
+
+    monkeypatch.setattr(archive, "revalidate", unexpected)
+    monkeypatch.setattr(archive, "update", unexpected)
+    deadline = DeadlineConfig(3600, 3.0, 1.25, 0.74, 4)
+    problem = GroupProblem(tuple(f"c{i:03d}" for i in range(n)), np.eye(n), [0.2] * n, [0.5] * n,
+                           [0.1] * n, [0.4] * n, deadline, 0.2)
+    config = SearchConfig(memory_enabled=False)
+    greedy = problem.greedy()
+    found = genetic_search(problem, config, seed=5, round_id=2, archive=archive)
+    assert found.incumbent == greedy
+    assert found.selected.rank <= greedy.rank
+    assert problem.feasible(found.selected.group)
+    assert found.audit["remembered_groups"] == 0
+    assert found.audit["fitness_requests"] == (24 * 21 if n > 1 else n)
+    assert found.audit["generations"] == (20 if n > 1 else 0)
+    if n >= 10:
+        assert problem.repair_count > 0
+    if n > 1:
+        limited = genetic_search(problem, SearchConfig(memory_enabled=False, max_fitness_requests=1),
+                                 seed=5, round_id=2, archive=archive)
+        assert limited.selected == greedy
+
+
 def test_repair_yield_is_reported_before_repair():
     _, new = problem_pair(2, 22)
     audit = genetic_search(new, SearchConfig(), seed=1, round_id=1).audit

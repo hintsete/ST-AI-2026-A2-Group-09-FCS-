@@ -5,6 +5,7 @@ import pytest
 
 from fcs.baselines import BaselineClient, OortPolicy, PolicyFeedback
 from fcs.deadlines import DeadlineConfig
+from fcs.revision import policies
 from fcs.revision.metrics import fairness, jain
 from fcs.revision.policies import (
     LABELS, OWN, SIMPLE, CorrectedOort, FedCSGAPolicy, FedFair3Equation, FedFair3Prose, LongFedPolicy,
@@ -53,6 +54,37 @@ def test_every_method_is_feasible_and_deterministic(name):
         histories.append(groups)
     assert histories[0] == histories[1]
     assert name in LABELS
+
+
+def test_no_archive_policy_skips_construction_and_preserves_accepted_service(monkeypatch):
+    people = clients(6)
+    candidates = by_id(people)
+    reports = {c: np.eye(len(people))[i] for i, c in enumerate(candidates)}
+    original = create_policy("ga", people, 7, clients_per_round=3, request_rate=0.1)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("archive allocated for an archive-free policy")
+
+    monkeypatch.setattr(policies, "GroupArchive", unexpected)
+    variant = create_policy("ga_no_archive", people, 7, clients_per_round=3, request_rate=0.1)
+    configured = create_policy("ga", people, 7, clients_per_round=3, request_rate=0.1, options={"memory": False})
+    for policy in (original, variant, configured):
+        policy.queue[:] = 1.5
+        policy.declare_reports(1, candidates, 3)
+        policy.prepare_selection(1, candidates, reports, WIDE, 0.0)
+        policy.receive_feedback(1, [won("c0"), lost("c1")])
+        assert policy.queue == pytest.approx(1.5 + policy.arrivals - np.array([1, 0, 0, 0, 0, 0]))
+        assert policy.acceptance == pytest.approx([0.6, 0.4, 0.5, 0.5, 0.5, 0.5])
+    assert original.arrivals == pytest.approx(variant.arrivals)
+    assert original.archive.entries
+    assert variant.archive is configured.archive is None
+    for policy in (original, variant, configured):
+        policy.declare_reports(2, candidates, 3)
+    baseline_decision = original.prepare_selection(2, candidates, reports, WIDE, 0.0)
+    archive_free_decision = variant.prepare_selection(2, candidates, reports, WIDE, 0.0)
+    assert baseline_decision.evidence["remembered_groups"] > 0
+    assert archive_free_decision.evidence["remembered_groups"] == 0
+    assert archive_free_decision == configured.prepare_selection(2, candidates, reports, WIDE, 0.0)
 
 
 def test_corrected_oort_recovers_clients_from_a_round_where_everyone_failed():

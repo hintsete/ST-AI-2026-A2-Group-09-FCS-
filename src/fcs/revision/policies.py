@@ -367,7 +367,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -437,12 +437,14 @@ LABELS = {
     "fedfair3": "FedFair3-S", "fedfair3_eq5": "FedFair3-S (Eq. 5)", "fedcsga": "FedCSGA",
     "rbcsf": "RBCS-F", "longfed": "LongFed", "divfl": "DivFL",
     "greedy": "Greedy only (ours, no GA)", "ga": "Full method (ours, GA + archive)",
+    "ga_no_archive": "AUSR without archive",
     "row_a": "GA, invitation credit", "row_b": "GA, accepted credit", "row_c": "GA + repair",
     "greedy_cost": "Greedy by gain per upload second",
 }
 OWN = {
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
+    "ga_no_archive": dict(search="ga", memory=False),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
     "row_b": dict(search="ga", repair=False, memory=False),
     "row_c": dict(search="ga", memory=False),

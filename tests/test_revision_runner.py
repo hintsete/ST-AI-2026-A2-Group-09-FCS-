@@ -169,6 +169,45 @@ def test_ausr_femnist_presets_share_partition_and_settings():
         assert (item["task"], item["alpha"], item["method"]) == ("femnist", 0.1, "ga")
 
 
+@pytest.mark.parametrize("preset, pairs", [("smoke", 1), ("pilot", 1), ("extended", 3)])
+def test_archive_presets_match_original_experiment_settings(preset, pairs):
+    folder = Path("experimental-revision/configs")
+    original = run.load_study(folder / f"ausr_femnist_{preset}.yaml")
+    paired = run.load_study(folder / f"ausr_archive_{preset}.yaml")
+    planned = run.plan(paired)
+    assert not run.setting_conflicts(original, paired)
+    assert original.tasks == paired.tasks and original.output_root != paired.output_root
+    assert [r for r in planned if r["method"] == "ga"] == run.plan(original)
+    assert [r["method"] for r in planned] == ["ga", "ga_no_archive"] * pairs
+
+
+def test_archive_paired_runner_and_comparison(tmp_path, monkeypatch):
+    paired = study(tmp_path / "runs_out", methods=["ga", "ga_no_archive"], rounds=2)
+    assert run.execute(paired, run.plan(paired), CPU, None) == 4
+    rows = analyse.load_runs(paired)
+    blocks, skipped = analyse.complete_blocks(paired, rows)
+    assert skipped == 0
+    table = analyse.archive_comparison(blocks)
+    assert [r["partition"] for r in table] == [1, 2, "mean"]
+    assert table[-1]["pairs"] == 2
+    for row in table:
+        assert row["speedup"] == pytest.approx(row["scheduler_runtime_ms_median_original"] /
+                                             row["scheduler_runtime_ms_median_no_archive"])
+    for metric in analyse.ARCHIVE_ENDPOINTS:
+        for arm in ("original", "no_archive"):
+            column = f"{metric}_{arm}"
+            values = [r[column] for r in table[:-1] if r[f"{metric}_original"] is not None and
+                      r[f"{metric}_no_archive"] is not None]
+            assert table[-1][column] == (pytest.approx(np.mean(values)) if values else None)
+
+    folder = tmp_path / "analysis"
+    monkeypatch.setattr(analyse, "load_study", lambda path: paired)
+    monkeypatch.setattr("sys.argv", ["analyse", "--config", "synthetic.yaml", "--output", str(folder),
+                                    "--references", ""])
+    analyse.main()
+    assert (folder / "archive_comparison.csv").read_text().count("\n") == 4
+
+
 def test_statistics_match_scipy():
     from scipy.stats import wilcoxon
     rng = np.random.default_rng(1)

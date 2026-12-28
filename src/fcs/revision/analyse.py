@@ -33,6 +33,10 @@ TELEMETRY_REPORTED = (
     "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
     "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",
 )
+ARCHIVE_ENDPOINTS = (
+    "scheduler_runtime_ms_median", "jain_eligibility_normalised", "jain_accepted", "test_accuracy",
+    "deadline_misses", "deadline_miss_rate", "invited", "accepted",
+)
 
 
 def load_runs(study: Study) -> list[dict[str, Any]]:
@@ -148,6 +152,39 @@ def ga_versus_greedy(blocks: dict) -> list[dict[str, Any]]:
     return result
 
 
+def archive_comparison(blocks: dict) -> list[dict[str, Any]]:
+    rows = []
+    arms = {"original": "ga", "no_archive": "ga_no_archive"}
+    for (task, pressure, alpha), block in blocks.items():
+        condition = {"task": task, "pressure": pressure, "alpha": alpha}
+        pairs = []
+        for partition, methods in block.items():
+            if not all(method in methods for method in arms.values()):
+                continue
+            original, variant = (methods[method] for method in arms.values())
+            for key in ("initial_model_sha256", "seeds", "eligible_counts", "deadline", "device_name"):
+                if original[key] != variant[key]:
+                    raise RuntimeError(f"AUSR pair for {condition}, partition {partition} differs in {key}")
+            pairs.append({**condition, "partition": partition, "pairs": 1, **{
+                f"{endpoint}_{arm}": methods[method][endpoint]
+                for endpoint in ARCHIVE_ENDPOINTS for arm, method in arms.items()
+            }})
+        if len(pairs) > 1:
+            mean = {**condition, "partition": "mean", "pairs": len(pairs)}
+            for endpoint in ARCHIVE_ENDPOINTS:
+                columns = [f"{endpoint}_{arm}" for arm in arms]
+                matched = [row for row in pairs if all(row[key] is not None for key in columns)]
+                for key in columns:
+                    mean[key] = float(np.mean([row[key] for row in matched])) if matched else None
+            pairs.append(mean)
+        for row in pairs:
+            original_ms = row["scheduler_runtime_ms_median_original"]
+            variant_ms = row["scheduler_runtime_ms_median_no_archive"]
+            row["speedup"] = original_ms / variant_ms if original_ms is not None and variant_ms else None
+        rows.extend(pairs)
+    return rows
+
+
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if rows:
         with path.open("w", newline="", encoding="utf-8") as stream:
@@ -223,6 +260,7 @@ def main() -> None:
     write_csv(arguments.output / "methods.csv", describe(study, blocks))
     write_csv(arguments.output / "paired_tests.csv", comparisons(study, blocks, references))
     write_csv(arguments.output / "ga_versus_greedy.csv", ga_versus_greedy(blocks))
+    write_csv(arguments.output / "archive_comparison.csv", archive_comparison(blocks))
     figures(study, blocks, arguments.output, arguments.benchmark)
     planned = len(plan(study))
     status = {"planned_runs": planned, "finished_runs": len(rows), "incomplete_blocks_left_out": skipped,

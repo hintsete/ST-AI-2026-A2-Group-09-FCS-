@@ -121,6 +121,45 @@ For the smoke or extended study, replace `config` and `root` with the correspond
 
 Each completed run contains `identity.json` with the config and code/data/trace fingerprints, `rounds.jsonl` with one record per round, and `summary.json` with run-level statistics, seeds, and the initial parameter checksum. Diverged runs record `identity.json` and `diverged.json`. The analysis command produces `status.json`, `methods.csv`, and `learning_femnist_moderate_a0.1.{pdf,png}` for a completed preset. `ga_versus_greedy.csv` contains gain-over-greedy diagnostics when there are rounds with at least two candidates. The one-method configs have no between-method paired tests.
 
+## Paired archive ablation
+
+The paired YAML configs use `methods: [ga, ga_no_archive]`. The `ga` arm uses the original persistent Pareto archive. The `ga_no_archive` arm uses the same policy with `memory: false`. A single-arm config can also set `method_options: {ga: {memory: false}}`. With memory off, the GA initializes the full population with the greedy incumbent and random bit strings. The temporary capacity reference still supplies admitted-request estimates, and feasibility repair still applies to GA proposals.
+
+The commands below use the prepared FEMNIST data and upload replay inputs described above. Use the same device and thread settings across arms. `--device auto` uses CUDA when present and also supports CPU.
+
+```bash
+# Archive-related tests and regression checks
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src python -m pytest -q \
+  tests/test_revision_search.py tests/test_revision_policies.py tests/test_revision_runner.py \
+  -k 'archive or search or deterministic'
+
+# Two 10-round runs on partition 101
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src python -m fcs.revision.run \
+  --config experimental-revision/configs/ausr_archive_smoke.yaml --device cpu
+
+# Two 100-round runs on partition 101
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src python -m fcs.revision.run \
+  --config experimental-revision/configs/ausr_archive_pilot.yaml --device auto
+
+# Six 100-round runs across partitions 101–103
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src python -m fcs.revision.run \
+  --config experimental-revision/configs/ausr_archive_extended.yaml --device auto
+```
+
+Generate the side-by-side table after both arms finish. Set `preset=smoke` or `preset=extended` for those runs.
+
+```bash
+preset=pilot
+root="outputs/ausr/archive-$preset"
+analysis_dir=$(mktemp -d "$root/analysis.XXXXXX")
+PYTHONPATH=src python -m fcs.revision.analyse \
+  --config "experimental-revision/configs/ausr_archive_$preset.yaml" \
+  --output "$analysis_dir" --references ''
+cat "$analysis_dir/status.json" "$analysis_dir/archive_comparison.csv"
+```
+
+Each partition has distinct `-ga` and `-ga_no_archive` run directories under `$root/runs/`. The table uses complete pairs and shows each arm's median scheduler time in milliseconds, both Jain fairness measures, final-ten-round mean test accuracy, deadline-miss count and rate, and total selected clients and accepted updates. Speedup is original median time divided by archive-free median time. With multiple complete pairs, the `mean` row averages each metric over partitions with values for both arms, and its speedup uses the ratio of the two mean runtimes. The paired pilot estimates the size and direction of changes under these partitions.
+
 ## Metric definitions and output checks
 
 | Metric | Per-round and aggregate interpretation |

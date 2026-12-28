@@ -1,0 +1,8 @@
+study_id: ausr_archive_extended
+output_root: outputs/ausr/archive-extended
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [ga, ga_no_archive]
+alphas: [0.1]
+partitions: [101, 102, 103]
+rounds: 100

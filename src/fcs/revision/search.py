@@ -237,10 +237,16 @@ def genetic_search(problem: GroupProblem, config: SearchConfig, *, seed: int, ro
                    archive: GroupArchive | None = None) -> SearchResult:
     incumbent = problem.greedy()
     n, size = problem.n, config.population_size
-    historical = (archive.revalidate(problem, repair=config.repair_enabled)
-                  if archive is not None and config.memory_enabled else {})
-    remembered = sorted((problem.score(group) for group in historical), key=lambda s: s.rank)
-    slots = [remembered[i % len(remembered)].group for i in range(size // 2)] if remembered else []
+    if not config.memory_enabled:
+        archive = None
+    slots: list[Group] = []
+    remembered_count = 0
+    if archive is not None:
+        historical = archive.revalidate(problem, repair=config.repair_enabled)
+        remembered = sorted((problem.score(group) for group in historical), key=lambda s: s.rank)
+        remembered_count = len(remembered)
+        if remembered_count:
+            slots = [remembered[i % remembered_count].group for i in range(size // 2)]
     init = np.random.default_rng(keyed_seed("revision-phase2c-ga-init", seed, round_id))
     rng = np.random.default_rng(keyed_seed("revision-phase2c-ga-operators", seed, round_id))
     fresh: list[Group] = [incumbent.group]
@@ -315,7 +321,7 @@ def genetic_search(problem: GroupProblem, config: SearchConfig, *, seed: int, ro
         except StopIteration:
             pass
     best = min(evaluated.values(), key=lambda s: s.rank)
-    if archive is not None and config.memory_enabled:
+    if archive is not None:
         archive.update(problem, historical, evaluated, round_id)
     return SearchResult(best, incumbent, {
         "fitness_requests": counts["requests"],
@@ -326,5 +332,5 @@ def genetic_search(problem: GroupProblem, config: SearchConfig, *, seed: int, ro
         "incumbent_fitness": incumbent.fitness,
         "final_fitness": best.fitness,
         "gain_over_greedy": best.fitness - incumbent.fitness,
-        "remembered_groups": len(remembered),
+        "remembered_groups": remembered_count,
     })
