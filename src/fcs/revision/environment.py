@@ -110,6 +110,15 @@ class VariableUploadEnvironment(PublishedReplayEnvironment):
         seed = keyed_seed("revision-realised-upload", self.outcome_seed, round_id, client)
         return 1.0 / float(samples[int(np.random.default_rng(seed).integers(0, len(samples)))])
 
+    def calibration_upload_seconds(self, client: str, median_seconds: float) -> np.ndarray:
+        """Offline trace observations available before the first scheduling round."""
+        if self._ratios is None:
+            return np.empty(0, dtype=np.float64)
+        ratios = self._ratios.get(client, np.empty(0, dtype=np.float64))
+        ratios = ratios[np.isfinite(ratios) & (ratios > 0)]
+        with np.errstate(over="ignore"):
+            return median_seconds / ratios
+
 
 def tiered_dropout(client_ids: Sequence[str], *, delta: float, assignment_seed: int,
                    outcome_seed: int) -> ControlledTierDropout:

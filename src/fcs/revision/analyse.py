@@ -33,6 +33,10 @@ TELEMETRY_REPORTED = (
     "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
     "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",
 )
+UPLOAD_REPORTED = (
+    "upload_predicted_seconds_mean", "upload_reserved_seconds_mean", "upload_realized_seconds_mean",
+    "upload_error_seconds_mean", "upload_prediction_mae_seconds", "upload_underprediction_rate",
+)
 
 
 def load_runs(study: Study) -> list[dict[str, Any]]:
@@ -123,6 +127,9 @@ def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
     has_telemetry = any("scheduler_runtime_ms_median" in run for condition in blocks.values()
                         for methods in condition.values() for run in methods.values())
     endpoints = (*REPORTED, *TELEMETRY_REPORTED) if has_telemetry else REPORTED
+    if any("service_groups" in run for condition in blocks.values()
+           for methods in condition.values() for run in methods.values()):
+        endpoints = (*endpoints, *UPLOAD_REPORTED)
     for (task, pressure, alpha), block in blocks.items():
         for method in study.methods:
             row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
@@ -133,6 +140,18 @@ def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
                 row[f"{endpoint}_sd"] = float(np.std(values, ddof=1)) if len(values) > 1 else None
             table.append(row)
     return table
+
+
+def upload_service_rows(blocks: dict) -> list[dict[str, Any]]:
+    return [
+        {"task": task, "pressure": pressure, "alpha": alpha, "partition": partition,
+         "method": method, "family": family, "group": group, **counts}
+        for (task, pressure, alpha), block in blocks.items()
+        for partition, methods in block.items()
+        for method, run in methods.items()
+        for family, buckets in run.get("service_groups", {}).items()
+        for group, counts in buckets.items()
+    ]
 
 
 def ga_versus_greedy(blocks: dict) -> list[dict[str, Any]]:
@@ -212,15 +231,22 @@ def main() -> None:
     parser.add_argument("--references", default="ga,greedy")
     parser.add_argument("--benchmark", type=Path)
     parser.add_argument("--output-root")
+    parser.add_argument("--methods", help="analyse a comma-separated subset of the planned methods")
     arguments = parser.parse_args()
     study = load_study(arguments.config)
     if arguments.output_root:
         study = Study(**{**study.__dict__, "output_root": arguments.output_root})
+    if arguments.methods:
+        methods = set(arguments.methods.split(","))
+        if not methods <= set(study.methods):
+            parser.error("unknown method for this study")
+        study = Study(**{**study.__dict__, "methods": [m for m in study.methods if m in methods]})
     rows = load_runs(study)
     blocks, skipped = complete_blocks(study, rows)
     arguments.output.mkdir(parents=True, exist_ok=True)
     references = [r for r in arguments.references.split(",") if r in study.methods]
     write_csv(arguments.output / "methods.csv", describe(study, blocks))
+    write_csv(arguments.output / "upload_groups.csv", upload_service_rows(blocks))
     write_csv(arguments.output / "paired_tests.csv", comparisons(study, blocks, references))
     write_csv(arguments.output / "ga_versus_greedy.csv", ga_versus_greedy(blocks))
     figures(study, blocks, arguments.output, arguments.benchmark)

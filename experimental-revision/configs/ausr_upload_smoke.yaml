@@ -1,0 +1,13 @@
+study_id: ausr_upload_smoke
+output_root: outputs/ausr/upload-admission-smoke
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [b0_median, b0_p75, b0_risk, b0_p75_risk, b0_p90]
+method_options:
+  b0_p75: {upload_quantile: 0.75}
+  b0_risk: {reliability_risk: 0.10}
+  b0_p75_risk: {upload_quantile: 0.75, reliability_risk: 0.10}
+  b0_p90: {upload_quantile: 0.90}
+alphas: [0.1]
+partitions: [101]
+rounds: 10

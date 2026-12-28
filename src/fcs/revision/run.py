@@ -13,7 +13,7 @@ import json
 import os
 import shutil
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -32,17 +32,18 @@ from .environment import (
     verify_traces,
 )
 from .metrics import fairness, summarize_telemetry
-from .policies import AcceptedQueuePolicy, create_policy
+from .policies import B0_UPLOAD_LABELS, AcceptedQueuePolicy, create_policy
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
 )
+from .upload_admission import UploadGroupMonitor, UploadTimeHistory, summarize_upload_predictions
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CODE_FILES = (
     "baselines.py", "deadlines.py", "dropout.py", "environment.py", "capacity_reference.py", "planner.py",
     "reproducibility.py", "model.py", "accounting.py", "rounds.py", "federation.py", "revision/search.py", "revision/policies.py", "revision/environment.py",
-    "revision/tasks.py", "revision/metrics.py", "revision/run.py",
+    "revision/tasks.py", "revision/metrics.py", "revision/upload_admission.py", "revision/run.py",
 )
 ENVIRONMENT = Path("data/experiment/processed/flhetbench/environment.json")
 
@@ -185,6 +186,14 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
         coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
         options=study.method_options.get(spec["method"]))
+    upload_history = upload_monitor = None
+    if isinstance(policy, AcceptedQueuePolicy) and (
+            spec["method"] in B0_UPLOAD_LABELS or policy.upload_quantile != 0.50 or policy.reliability_risk):
+        median_uploads = {c: clients[c].upload_seconds for c in ids}
+        upload_monitor = UploadGroupMonitor(median_uploads)
+        if policy.upload_quantile != 0.50:
+            calibration = {c: environment.calibration_upload_seconds(c, median_uploads[c]) for c in ids}
+            upload_history = UploadTimeHistory(policy.upload_quantile, median_uploads, calibration)
     state = learner.state()
     initial_model_sha256 = content_sha256({name: tensor.cpu().numpy() for name, tensor in state.items()})
     accepted_count = {c: 0 for c in ids}
@@ -199,9 +208,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         now = (round_id - 1) * study.round_seconds
         status = {c: environment.current_status(c, now) for c in ids}
         online = tuple(c for c in ids if status[c] == "eligible")
-        for c in online:
-            # Any online client with E_i > 0 meets the fixed singleton resource limits.
-            eligible_count[c] += block.eligible[c] > 0
+        # Use B0's singleton eligibility denominator across all predictions and admission modes.
+        eligible_now = {c for c in online if block.eligible[c] > 0}
+        for c in eligible_now:
+            eligible_count[c] += 1
         request = policy.declare_reports(round_id, online, study.clients_per_round)
 
         # Reports: modelled time on the shared uplink, before the group is chosen.
@@ -234,12 +244,18 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                 gradient_report_attempted_bytes = size * metadata.attempted_count
                 gradient_report_valid_bytes = size * metadata.valid_report_count
         dispatch = now + metadata_seconds + deadline.scheduler_reserve_seconds
+        ready = [c for c in online if c in reporters and environment.current_status(c, dispatch) == "eligible"]
+        predicted, prediction_seconds = clients, 0.0
+        if upload_history is not None:
+            clock = time.perf_counter()
+            predicted = {c: replace(clients[c], upload_seconds=upload_history.predict(c)) for c in ready}
+            prediction_seconds = time.perf_counter() - clock
         candidates = {}
-        for c in online:
-            alone = {c: ResourceReservation(c, True, clients[c].compute_seconds, clients[c].upload_seconds)}
-            if (c in reporters and environment.current_status(c, dispatch) == "eligible"
-                    and evaluate_deadline_group((c,), alone, deadline, metadata_seconds=metadata_seconds).feasible):
-                candidates[c] = clients[c]
+        for c in ready:
+            resource = predicted[c]
+            alone = {c: ResourceReservation(c, True, resource.compute_seconds, resource.upload_seconds)}
+            if evaluate_deadline_group((c,), alone, deadline, metadata_seconds=metadata_seconds).feasible:
+                candidates[c] = resource
         reports: Mapping[str, Any] = {}
         if request.kind == "gradient_probe":
             reports = learner.head_gradients(sorted(candidates), state)
@@ -248,9 +264,11 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
 
         clock = time.perf_counter()
         decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
-        elapsed = time.perf_counter() - clock
+        elapsed = prediction_seconds + (time.perf_counter() - clock)
         group = tuple(sorted(decision.final_group))
-        planned = {c: ResourceReservation(c, True, v.compute_seconds, v.upload_seconds) for c, v in candidates.items()}
+        reserved = decision.evidence.get("reserved_upload_seconds", {})
+        planned = {c: ResourceReservation(c, True, candidates[c].compute_seconds,
+                                         reserved.get(c, candidates[c].upload_seconds)) for c in group}
         if not evaluate_deadline_group(group, planned, deadline, metadata_seconds=metadata_seconds).feasible:
             raise RuntimeError(f"{spec['method']} chose an infeasible group")
 
@@ -269,6 +287,18 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             block.seeds["shuffle"], round_id, o.client_id)) for o in outcomes if o.accepted}
         if trained:
             state = fedavg(list(trained.values()))
+        upload_log = {}
+        if upload_monitor is not None:
+            probability = {c: float(policy.acceptance[policy.position[c]]) for c in eligible_now}
+            debt = {c: float(policy.queue[policy.position[c]]) for c in eligible_now}
+            groups = upload_monitor.record(eligible_now, set(candidates), set(group), set(trained), probability, debt)
+            upload_log = {"service_groups": groups, "upload_predictions": {c: {
+                "predicted_seconds": candidates[c].upload_seconds,
+                "reserved_seconds": planned[c].upload_seconds,
+                "realized_seconds": realised[c].upload_seconds,
+                "error_seconds": realised[c].upload_seconds - candidates[c].upload_seconds,
+                "p_hat_before_feedback": probability[c],
+            } for c in group}}
         feedback = []
         for o in outcomes:
             result = trained.get(o.client_id)
@@ -279,6 +309,11 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                 result.mean_loss if result else None))
         clock = time.perf_counter()
         policy.receive_feedback(round_id, feedback)
+        if upload_history is not None:
+            for outcome in outcomes:
+                if ((outcome.accepted or outcome.late_return)
+                        and outcome.unconstrained_completion_seconds <= study.round_seconds):
+                    upload_history.observe(outcome.client_id, realised[outcome.client_id].upload_seconds)
         elapsed += time.perf_counter() - clock
         scheduler_seconds.append(elapsed)
 
@@ -319,10 +354,11 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             "report_seconds": metadata_seconds, "gradient_report_upload_seconds": gradient_report_upload_seconds,
             "gradient_report_attempted_bytes": gradient_report_attempted_bytes,
             "gradient_report_valid_bytes": gradient_report_valid_bytes,
-            "planned_upload_seconds": sum(clients[c].upload_seconds for c in group),
+            "planned_upload_seconds": sum(planned[c].upload_seconds for c in group),
             "completion_seconds": max((o.unconstrained_completion_seconds for o in outcomes), default=None),
             "scheduler_host_seconds": elapsed, "scheduler_runtime_ms": 1000 * elapsed,
             "val": validation, "test": test,
+            **upload_log,
             **({"similarity": similarity} if similarity else {}),
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
@@ -368,6 +404,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "host_seconds": time.perf_counter() - started, "device": str(data.device),
         "device_name": torch.cuda.get_device_name(data.device) if data.device.type == "cuda" else "cpu",
     }
+    if upload_monitor is not None:
+        summary.update(upload_quantile=policy.upload_quantile, reliability_risk=policy.reliability_risk,
+                       speed_group_cutoffs_seconds=upload_monitor.speed_cutoffs,
+                       service_groups=upload_monitor.summary(), **summarize_upload_predictions(rounds))
     return summary, rounds
 
 
