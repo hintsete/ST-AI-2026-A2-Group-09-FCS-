@@ -36,10 +36,15 @@ def fairness(accepted: Mapping[str, int], eligible: Mapping[str, int]) -> dict:
 
 def summarize_telemetry(rounds: Sequence[dict]) -> dict:
     search = [record["search"] for record in rounds if "objective_evaluations" in record["search"]]
+    ages = [age for record in rounds for age in record["gradient_report_age_rounds"].values()]
     totals = ("gradient_report_upload_seconds", "gradient_report_attempted_bytes", "gradient_report_valid_bytes",
-              "scheduler_runtime_ms")
+              "gradient_report_phase_seconds", "gradient_report_bytes", "fresh_report_attempts",
+              "fresh_report_count", "cached_report_count", "scheduler_runtime_ms")
     return {
         **{f"{key}_total": sum(record[key] for record in rounds) for key in totals},
+        "gradient_report_age_mean": sum(ages) / len(ages) if ages else None,
+        "gradient_report_age_max": max(ages, default=None),
+        "coverage_mean": float(np.mean([record["coverage"] for record in search])) if search else None,
         "scheduler_runtime_ms_median": float(np.median([record["scheduler_runtime_ms"] for record in rounds])),
         "selected_count_mean": sum(record["selected_count"] for record in rounds) / len(rounds),
         "accepted_count_mean": sum(record["accepted_count"] for record in rounds) / len(rounds),

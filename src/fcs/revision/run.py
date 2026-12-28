@@ -31,8 +31,9 @@ from .environment import (
     PRESSURE_QUANTILES, VariableUploadEnvironment, deadline_from_traces, eligibility_counts, tiered_dropout,
     verify_traces,
 )
+from .gradient_reports import GradientReportCache, GradientReportConfig, transmitted_bytes
 from .metrics import fairness, summarize_telemetry
-from .policies import AcceptedQueuePolicy, create_policy
+from .policies import AcceptedQueuePolicy, GradientPolicy, create_policy
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
@@ -42,7 +43,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 CODE_FILES = (
     "baselines.py", "deadlines.py", "dropout.py", "environment.py", "capacity_reference.py", "planner.py",
     "reproducibility.py", "model.py", "accounting.py", "rounds.py", "federation.py", "revision/search.py", "revision/policies.py", "revision/environment.py",
-    "revision/tasks.py", "revision/metrics.py", "revision/run.py",
+    "revision/tasks.py", "revision/metrics.py", "revision/gradient_reports.py", "revision/run.py",
 )
 ENVIRONMENT = Path("data/experiment/processed/flhetbench/environment.json")
 
@@ -71,6 +72,7 @@ class Study:
     request_rate: float = 0.1
     coverage_weight: float = 1.0
     method_options: dict[str, dict[str, Any]] = field(default_factory=dict)
+    gradient_reports: dict[str, dict[str, Any]] = field(default_factory=dict)
     test_last_rounds: int = 10
     master_seed: int = 20261224
     ready: bool = True  # false blocks a study whose settings still wait for the pilot
@@ -82,6 +84,10 @@ class Study:
             raise ValueError(f"pressures must come from {sorted(PRESSURE_QUANTILES)}")
         if not 1 <= self.test_last_rounds <= self.rounds or self.clients_per_round > self.clients:
             raise ValueError("invalid round or client counts")
+        if not self.gradient_reports.keys() <= set(self.methods):
+            raise ValueError("gradient_reports must name methods in the study")
+        for options in self.gradient_reports.values():
+            GradientReportConfig(**options)
         return self
 
     def settings(self) -> dict[str, Any]:
@@ -185,6 +191,12 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
         coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
         options=study.method_options.get(spec["method"]))
+    gradient_options = study.gradient_reports.get(spec["method"], {})
+    if gradient_options and not isinstance(policy, GradientPolicy):
+        raise ValueError(f"{spec['method']} does not request gradient reports")
+    gradient_config = GradientReportConfig(**gradient_options)
+    cache = (GradientReportCache(gradient_config.refresh_rounds)
+             if gradient_config.refresh_rounds is not None else None)
     state = learner.state()
     initial_model_sha256 = content_sha256({name: tensor.cpu().numpy() for name, tensor in state.items()})
     accepted_count = {c: 0 for c in ids}
@@ -205,34 +217,45 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         request = policy.declare_reports(round_id, online, study.clients_per_round)
 
         # Reports: modelled time on the shared uplink, before the group is chosen.
-        size = block.head_payload if request.kind == "gradient_probe" else request.payload_bytes_each
+        gradient = request.kind == "gradient_probe"
+        cached_ages = cache.reusable_ages(online, round_id) if cache is not None else {}
+        fresh_ids = tuple(c for c in request.client_ids if c not in cached_ages)
+        size = (gradient_config.payload_bytes(block.head_payload) + deadline.report_header_bytes
+                if gradient else request.payload_bytes_each)
         metadata_seconds, reporters = 0.0, set(online)
+        if gradient:
+            reporters = set(cached_ages)
         gradient_report_upload_seconds = 0.0
         gradient_report_attempted_bytes = gradient_report_valid_bytes = 0
-        if request.client_ids:
+        gradient_report_bytes = fresh_report_attempts = 0
+        fresh_reporters: set[str] = set()
+        if fresh_ids:
             def work(c):
                 multiplier = environment.clients[c].computation_multiplier
-                if request.kind == "gradient_probe":
+                if gradient:
                     return task.probe_seconds * multiplier
                 if request.kind == "current_full_loss":
                     return np.ceil(clients[c].num_examples / study.batch_size) * task.forward_seconds * multiplier
                 return 0.0
             metadata = evaluate_metadata_phase(
-                client_ids=request.client_ids, round_start_status=status,
-                compute_seconds={c: float(work(c)) for c in request.client_ids},
+                client_ids=fresh_ids, round_start_status=status,
+                compute_seconds={c: float(work(c)) for c in fresh_ids},
                 upload_seconds={c: report_upload_seconds(size, environment.clients[c].upload_kib_per_second)
-                                for c in request.client_ids},
+                                for c in fresh_ids},
                 cutoff_seconds=deadline.metadata_cutoff_seconds,
                 scheduler_reserve_seconds=deadline.scheduler_reserve_seconds,
                 current_status_at=lambda c, t: environment.current_status(c, now + t),
                 interval_available=lambda c, a, b: environment.interval_available(c, now + a, now + b))
             metadata_seconds = min(metadata.reserved_phase_seconds, deadline.metadata_cutoff_seconds)
-            reporters = set(metadata.valid_report_client_ids)
-            totals["reports"] += len(request.client_ids)
-            if request.kind == "gradient_probe":
+            fresh_reporters = set(metadata.valid_report_client_ids)
+            reporters = fresh_reporters | cached_ages.keys()
+            totals["reports"] += len(fresh_ids)
+            if gradient:
                 gradient_report_upload_seconds = max(0.0, metadata_seconds - metadata.parallel_compute_seconds)
                 gradient_report_attempted_bytes = size * metadata.attempted_count
                 gradient_report_valid_bytes = size * metadata.valid_report_count
+                gradient_report_bytes = transmitted_bytes(metadata, size)
+                fresh_report_attempts = metadata.attempted_count
         dispatch = now + metadata_seconds + deadline.scheduler_reserve_seconds
         candidates = {}
         for c in online:
@@ -241,12 +264,25 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                     and evaluate_deadline_group((c,), alone, deadline, metadata_seconds=metadata_seconds).feasible):
                 candidates[c] = clients[c]
         reports: Mapping[str, Any] = {}
-        if request.kind == "gradient_probe":
-            reports = learner.head_gradients(sorted(candidates), state)
+        encoded_reports: dict[str, bytes] | None = None
+        report_ages: dict[str, int] = {}
+        cached_count = 0
+        if gradient:
+            if cache is not None:
+                cache.store(round_id, learner.head_gradients(sorted(fresh_reporters), state))
+                reports = {c: cache.entries[c][1] for c in candidates}
+            else:
+                reports = learner.head_gradients(sorted(candidates), state)
+                if gradient_config.mode != "full":
+                    encoded_reports = {c: gradient_config.encode(vector) for c, vector in reports.items()}
+            report_ages = {c: cached_ages.get(c, 0) for c in candidates}
+            cached_count = sum(age > 0 for age in report_ages.values())
         elif request.kind == "current_full_loss":
             reports = learner.losses(sorted(candidates), state)
 
         clock = time.perf_counter()
+        if encoded_reports is not None:
+            reports = {c: gradient_config.decode(payload) for c, payload in encoded_reports.items()}
         decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
         elapsed = time.perf_counter() - clock
         group = tuple(sorted(decision.final_group))
@@ -317,6 +353,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             "deadline_misses": misses, "deadline_miss_rate": misses / invited_count if invited_count else None,
             "dropout": dropouts, "dropout_rate": dropouts / invited_count if invited_count else None,
             "report_seconds": metadata_seconds, "gradient_report_upload_seconds": gradient_report_upload_seconds,
+            "gradient_report_phase_seconds": metadata_seconds if gradient else 0.0,
+            "gradient_report_bytes": gradient_report_bytes, "fresh_report_attempts": fresh_report_attempts,
+            "fresh_report_count": len(report_ages) - cached_count, "cached_report_count": cached_count,
+            "gradient_report_age_rounds": report_ages,
             "gradient_report_attempted_bytes": gradient_report_attempted_bytes,
             "gradient_report_valid_bytes": gradient_report_valid_bytes,
             "planned_upload_seconds": sum(clients[c].upload_seconds for c in group),
@@ -350,6 +390,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "scheduler_seconds_total": float(np.sum(scheduler_seconds)),
         "scheduler_seconds_median": float(np.median(scheduler_seconds)),
         **summarize_telemetry(rounds),
+        "gradient_report_config": asdict(gradient_config),
         # A round in which every candidate is selected cannot tell two methods apart.
         "took_everyone_share": float(np.mean([len(r["selected"]) == r["candidates"] for r in offered]))
         if offered else None,

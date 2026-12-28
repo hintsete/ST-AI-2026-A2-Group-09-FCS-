@@ -29,6 +29,9 @@ REPORTED = (*ENDPOINTS, "scheduler_seconds_median", "clients_with_an_accepted_up
 TELEMETRY_REPORTED = (
     "invited", "deadline_misses", "dropout", "dropout_rate", "scheduler_runtime_ms_median",
     "selected_count_mean", "accepted_count_mean", "gradient_report_upload_seconds_total",
+    "gradient_report_phase_seconds_total", "gradient_report_bytes_total", "fresh_report_attempts_total",
+    "fresh_report_count_total", "cached_report_count_total", "gradient_report_age_mean", "gradient_report_age_max",
+    "coverage_mean",
     "gradient_report_attempted_bytes_total", "gradient_report_valid_bytes_total", "queue_backlog_total_mean",
     "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
     "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",

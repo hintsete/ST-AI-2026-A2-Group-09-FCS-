@@ -367,7 +367,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -432,7 +432,17 @@ class AcceptedQueuePolicy(GradientPolicy):
         super().receive_feedback(round_id, feedback)
 
 
+B0_REPORT_LABELS = {
+    "b0_full": "B0 / Full",
+    "b0_int8": "B0 / INT8",
+    "b0_topk": "B0 / Top-K",
+    "b0_cache3": "B0 / Cache 3",
+    "b0_cache5": "B0 / Cache 5",
+}
+
+
 LABELS = {
+    **B0_REPORT_LABELS,
     "random": "Random", "fedcs": "FedCS", "oort": "Oort", "powd": "Pow-d",
     "fedfair3": "FedFair3-S", "fedfair3_eq5": "FedFair3-S (Eq. 5)", "fedcsga": "FedCSGA",
     "rbcsf": "RBCS-F", "longfed": "LongFed", "divfl": "DivFL",
@@ -441,6 +451,7 @@ LABELS = {
     "greedy_cost": "Greedy by gain per upload second",
 }
 OWN = {
+    **{method: dict(search="ga", memory=False) for method in B0_REPORT_LABELS},
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
