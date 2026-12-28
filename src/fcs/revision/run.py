@@ -31,8 +31,12 @@ from .environment import (
     PRESSURE_QUANTILES, VariableUploadEnvironment, deadline_from_traces, eligibility_counts, tiered_dropout,
     verify_traces,
 )
-from .metrics import fairness, summarize_telemetry
+from .loss_utility import (
+    DEFAULT_LOSS_QUANTILES, LOSS_REPORT_BYTES, loss_report_transfers, validate_loss_quantiles, validate_loss_weight,
+)
+from .metrics import fairness, summarize_objective_components, summarize_telemetry
 from .policies import AcceptedQueuePolicy, create_policy
+from .search import validate_objective_weights
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
@@ -42,7 +46,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 CODE_FILES = (
     "baselines.py", "deadlines.py", "dropout.py", "environment.py", "capacity_reference.py", "planner.py",
     "reproducibility.py", "model.py", "accounting.py", "rounds.py", "federation.py", "revision/search.py", "revision/policies.py", "revision/environment.py",
-    "revision/tasks.py", "revision/metrics.py", "revision/run.py",
+    "revision/tasks.py", "revision/metrics.py", "revision/loss_utility.py", "revision/run.py",
 )
 ENVIRONMENT = Path("data/experiment/processed/flhetbench/environment.json")
 
@@ -70,6 +74,9 @@ class Study:
     minimum_client_examples: int = 20
     request_rate: float = 0.1
     coverage_weight: float = 1.0
+    queue_weight: float = 1.0
+    loss_weight: float = 0.0
+    loss_clip_quantiles: list[float] = field(default_factory=lambda: list(DEFAULT_LOSS_QUANTILES))
     method_options: dict[str, dict[str, Any]] = field(default_factory=dict)
     test_last_rounds: int = 10
     master_seed: int = 20261224
@@ -82,6 +89,14 @@ class Study:
             raise ValueError(f"pressures must come from {sorted(PRESSURE_QUANTILES)}")
         if not 1 <= self.test_last_rounds <= self.rounds or self.clients_per_round > self.clients:
             raise ValueError("invalid round or client counts")
+        validate_objective_weights(self.coverage_weight, self.queue_weight)
+        validate_loss_weight(self.loss_weight)
+        validate_loss_quantiles(self.loss_clip_quantiles)
+        for options in self.method_options.values():
+            validate_objective_weights(options.get("coverage_weight", self.coverage_weight),
+                                       options.get("queue_weight", self.queue_weight))
+            validate_loss_weight(options.get("loss_weight", self.loss_weight))
+            validate_loss_quantiles(options.get("loss_clip_quantiles", self.loss_clip_quantiles))
         return self
 
     def settings(self) -> dict[str, Any]:
@@ -183,8 +198,11 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
     policy = create_policy(
         spec["method"], tuple(clients.values()), keyed_seed(block.seeds["policy"], "policy"),
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
-        coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
+        coverage_weight=study.coverage_weight, queue_weight=study.queue_weight,
+        loss_weight=study.loss_weight, loss_clip_quantiles=study.loss_clip_quantiles,
+        reference_seed=block.seeds["reference"] % 2**32,
         options=study.method_options.get(spec["method"]))
+    uses_loss = isinstance(policy, AcceptedQueuePolicy) and policy.loss_weight > 0
     state = learner.state()
     initial_model_sha256 = content_sha256({name: tensor.cpu().numpy() for name, tensor in state.items()})
     accepted_count = {c: 0 for c in ids}
@@ -206,9 +224,13 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
 
         # Reports: modelled time on the shared uplink, before the group is chosen.
         size = block.head_payload if request.kind == "gradient_probe" else request.payload_bytes_each
+        if uses_loss:
+            size += LOSS_REPORT_BYTES
         metadata_seconds, reporters = 0.0, set(online)
         gradient_report_upload_seconds = 0.0
         gradient_report_attempted_bytes = gradient_report_valid_bytes = 0
+        loss_attempted_bytes = loss_valid_bytes = loss_wire_bytes = 0
+        loss_upload_seconds = 0.0
         if request.client_ids:
             def work(c):
                 multiplier = environment.clients[c].computation_multiplier
@@ -233,6 +255,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                 gradient_report_upload_seconds = max(0.0, metadata_seconds - metadata.parallel_compute_seconds)
                 gradient_report_attempted_bytes = size * metadata.attempted_count
                 gradient_report_valid_bytes = size * metadata.valid_report_count
+                if uses_loss:
+                    loss_attempted_bytes = LOSS_REPORT_BYTES * metadata.attempted_count
+                    loss_valid_bytes = LOSS_REPORT_BYTES * metadata.valid_report_count
+                    loss_wire_bytes, loss_upload_seconds = loss_report_transfers(metadata, size)
         dispatch = now + metadata_seconds + deadline.scheduler_reserve_seconds
         candidates = {}
         for c in online:
@@ -241,13 +267,21 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                     and evaluate_deadline_group((c,), alone, deadline, metadata_seconds=metadata_seconds).feasible):
                 candidates[c] = clients[c]
         reports: Mapping[str, Any] = {}
+        probe_losses: dict[str, float] | None = {} if uses_loss else None
         if request.kind == "gradient_probe":
-            reports = learner.head_gradients(sorted(candidates), state)
+            if uses_loss:
+                reports = learner.head_gradients(sorted(candidates), state, probe_losses=probe_losses)
+            else:
+                reports = learner.head_gradients(sorted(candidates), state)
         elif request.kind == "current_full_loss":
             reports = learner.losses(sorted(candidates), state)
 
         clock = time.perf_counter()
-        decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
+        if uses_loss:
+            decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds,
+                                                probe_losses=probe_losses)
+        else:
+            decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
         elapsed = time.perf_counter() - clock
         group = tuple(sorted(decision.final_group))
         planned = {c: ResourceReservation(c, True, v.compute_seconds, v.upload_seconds) for c, v in candidates.items()}
@@ -319,6 +353,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             "report_seconds": metadata_seconds, "gradient_report_upload_seconds": gradient_report_upload_seconds,
             "gradient_report_attempted_bytes": gradient_report_attempted_bytes,
             "gradient_report_valid_bytes": gradient_report_valid_bytes,
+            "loss_report_attempted_bytes": loss_attempted_bytes, "loss_report_valid_bytes": loss_valid_bytes,
+            "loss_report_wire_bytes": loss_wire_bytes, "loss_report_upload_seconds": loss_upload_seconds,
             "planned_upload_seconds": sum(clients[c].upload_seconds for c in group),
             "completion_seconds": max((o.unconstrained_completion_seconds for o in outcomes), default=None),
             "scheduler_host_seconds": elapsed, "scheduler_runtime_ms": 1000 * elapsed,
@@ -326,7 +362,9 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             **({"similarity": similarity} if similarity else {}),
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
-                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total",
+                "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "weighted_coverage",
+                "weighted_queue_service", "loss_utility", "weighted_loss", "raw_probe_loss", "normalized_probe_loss",
+                "queue_total",
                 "objective_evaluations", "repair_count", "repair_removals") if k in evidence} | backlog,
         })
         if progress and round_id % 50 == 0:
@@ -345,6 +383,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         if totals["nonempty_rounds"] else None,
         "initial_val": initial, "final_val": rounds[-1]["val"], "final_test": tests[-1],
         "test_accuracy": float(np.mean([t["accuracy"] for t in tests])),
+        "validation_accuracy_tail_mean": float(np.mean([r["val"]["accuracy"] for r in rounds[-len(tests):]])),
         "test_loss": float(np.mean([t["loss"] for t in tests])),
         "test_rounds_averaged": len(tests),
         "scheduler_seconds_total": float(np.sum(scheduler_seconds)),
@@ -368,6 +407,10 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "host_seconds": time.perf_counter() - started, "device": str(data.device),
         "device_name": torch.cuda.get_device_name(data.device) if data.device.type == "cuda" else "cpu",
     }
+    if isinstance(policy, AcceptedQueuePolicy):
+        summary.update(coverage_weight=policy.coverage_weight, queue_weight=policy.queue_weight,
+                       loss_weight=policy.loss_weight, loss_clip_quantiles=list(policy.loss_clip_quantiles),
+                       **summarize_objective_components(rounds))
     return summary, rounds
 
 

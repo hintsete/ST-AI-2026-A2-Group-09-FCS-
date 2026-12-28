@@ -340,11 +340,12 @@ class Learner:
                 result[client] = float(total) / len(self.indices[client])
         return result
 
-    def head_gradients(self, clients: Sequence[str], state: State) -> dict[str, np.ndarray]:
+    def head_gradients(self, clients: Sequence[str], state: State, *,
+                       probe_losses: dict[str, float] | None = None) -> dict[str, np.ndarray]:
         """Mean cross-entropy gradient of the last layer (weight, then bias).
 
         For a linear head the gradient is (softmax - onehot)' h / n, so one forward
-        pass serves all clients. It equals autograd (tested).
+        pass serves all clients. An optional loss report reuses the same logits.
         """
         if not clients:
             return {}
@@ -365,12 +366,15 @@ class Learner:
         hidden = torch.cat(captured)
         logit, label = torch.cat(logits), torch.cat(labels)
         error = torch.softmax(logit, dim=1) - F.one_hot(label, logit.shape[1])
+        loss_values = F.cross_entropy(logit, label, reduction="none") if probe_losses is not None else None
         result, start = {}, 0
         for client in clients:
             stop = start + len(self.probes[client])
             e, h = error[start:stop], hidden[start:stop]
             gradient = torch.cat([(e.T @ h).reshape(-1), e.sum(0)]) / (stop - start)
             result[client] = gradient.cpu().numpy()
+            if probe_losses is not None and loss_values is not None:
+                probe_losses[client] = float(loss_values[start:stop].mean())
             start = stop
         return result
 

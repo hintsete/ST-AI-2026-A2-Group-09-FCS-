@@ -7,6 +7,11 @@ from typing import Mapping, Sequence
 import numpy as np
 
 
+OBJECTIVE_COMPONENTS = ("coverage", "queue_service", "weighted_coverage", "weighted_queue_service",
+                        "loss_utility", "weighted_loss")
+OBJECTIVE_MAGNITUDES = tuple(f"{key}_{stat}" for key in OBJECTIVE_COMPONENTS for stat in ("mean", "median", "max"))
+
+
 def jain(values: Sequence[float]) -> float | None:
     array = np.asarray(list(values), dtype=np.float64)
     square = len(array) * float(array @ array)
@@ -37,7 +42,8 @@ def fairness(accepted: Mapping[str, int], eligible: Mapping[str, int]) -> dict:
 def summarize_telemetry(rounds: Sequence[dict]) -> dict:
     search = [record["search"] for record in rounds if "objective_evaluations" in record["search"]]
     totals = ("gradient_report_upload_seconds", "gradient_report_attempted_bytes", "gradient_report_valid_bytes",
-              "scheduler_runtime_ms")
+              "scheduler_runtime_ms", "loss_report_attempted_bytes", "loss_report_valid_bytes",
+              "loss_report_wire_bytes", "loss_report_upload_seconds")
     return {
         **{f"{key}_total": sum(record[key] for record in rounds) for key in totals},
         "scheduler_runtime_ms_median": float(np.median([record["scheduler_runtime_ms"] for record in rounds])),
@@ -53,3 +59,18 @@ def summarize_telemetry(rounds: Sequence[dict]) -> dict:
         "queue_backlog_total_final": search[-1]["queue_backlog_total"] if search else None,
         "queue_backlog_max": max((record["queue_backlog_max"] for record in search), default=None),
     }
+
+
+def summarize_objective_components(rounds: Sequence[dict]) -> dict:
+    """Component scales for the selected cohort, including empty rounds."""
+    components = {key: np.asarray([row["search"][key] for row in rounds]) for key in OBJECTIVE_COMPONENTS}
+    summary = {f"{key}_{stat}": float(measure(values)) for key, values in components.items()
+               for stat, measure in (("mean", np.mean), ("median", np.median), ("max", np.max))}
+    coverage, queue = components["weighted_coverage"], components["weighted_queue_service"]
+    loss = components["weighted_loss"]
+    total = float(coverage.sum() + queue.sum() + loss.sum())
+    return {**summary, "coverage_dominant_rounds": int(np.count_nonzero(coverage > queue)),
+            "queue_dominant_rounds": int(np.count_nonzero(queue > coverage)),
+            "objective_component_tied_rounds": int(np.count_nonzero(coverage == queue)),
+            "queue_objective_share": float(queue.sum()) / total if total else None,
+            "loss_objective_share": float(loss.sum()) / total if total else None}

@@ -14,15 +14,25 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from numbers import Real
 from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 
 from ..deadlines import DeadlineConfig
 from ..reproducibility import keyed_seed
+from .loss_utility import validate_loss_weight
 
 TOLERANCE = 1e-12
 Group = tuple[int, ...]
+
+
+def validate_objective_weights(coverage_weight: float, queue_weight: float) -> None:
+    weights = (coverage_weight, queue_weight)
+    if any(isinstance(w, bool) or not isinstance(w, Real) or not math.isfinite(w) or w < 0 for w in weights):
+        raise ValueError("objective weights must be finite non-negative numbers")
+    if coverage_weight == queue_weight == 0:
+        raise ValueError("objective weights must not both be zero")
 
 
 @dataclass(frozen=True)
@@ -32,6 +42,7 @@ class Scored:
     queue: float
     fitness: float
     duration: float
+    loss_utility: float = 0.0
 
     @property
     def rank(self) -> tuple[float, float, Group]:
@@ -43,7 +54,11 @@ class GroupProblem:
 
     def __init__(self, client_ids: Sequence[str], similarity: np.ndarray, queues: Sequence[float],
                  acceptance: Sequence[float], compute: Sequence[float], upload: Sequence[float],
-                 deadline: DeadlineConfig, metadata_seconds: float, coverage_weight: float = 1.0) -> None:
+                 deadline: DeadlineConfig, metadata_seconds: float, coverage_weight: float = 1.0,
+                 queue_weight: float = 1.0, *, loss_weight: float = 0.0,
+                 normalized_losses: Sequence[float] | None = None) -> None:
+        validate_objective_weights(coverage_weight, queue_weight)
+        validate_loss_weight(loss_weight)
         if tuple(client_ids) != tuple(sorted(client_ids)):
             raise ValueError("candidates must be in sorted order")
         self.ids = tuple(client_ids)
@@ -53,14 +68,21 @@ class GroupProblem:
         self.queue_service = [float(q) * float(p) for q, p in zip(queues, acceptance, strict=True)]
         self.compute = [float(value) for value in compute]
         self.upload = [float(value) for value in upload]
-        values = [*self.queue_service, *self.compute, *self.upload, metadata_seconds, coverage_weight]
+        values = [*self.queue_service, *self.compute, *self.upload, metadata_seconds]
         if not all(math.isfinite(v) and v >= 0 for v in values) or not np.all(np.isfinite(self.similarity)):
             raise ValueError("search inputs must be finite and nonnegative")
         self.limit = deadline.client_count_limit
         self.window = deadline.upload_window_seconds
         self.fixed = float(metadata_seconds) + deadline.scheduler_reserve_seconds
         self.deadline = deadline.service_deadline_seconds
-        self.weight = float(coverage_weight)
+        self.coverage_weight = float(coverage_weight)
+        self.queue_weight = float(queue_weight)
+        self.loss_weight = float(loss_weight)
+        self.loss_service = None
+        if self.loss_weight and normalized_losses is not None:
+            if any(not 0 <= loss <= 1 for loss in normalized_losses):
+                raise ValueError("normalized losses must be finite and in [0, 1]")
+            self.loss_service = [float(loss) * float(p) for loss, p in zip(normalized_losses, acceptance, strict=True)]
         self._scores: dict[Group, Scored] = {}
         self._priority: list[tuple] | None = None
         self.repair_count = 0
@@ -89,7 +111,12 @@ class GroupProblem:
             queue = sum(self.queue_service[i] for i in group)
             duration = (max((self.compute[i] for i in group), default=0.0)
                         + sum(self.upload[i] for i in group))
-            found = Scored(group, coverage, queue, self.weight * coverage + queue, duration)
+            fitness = self.coverage_weight * coverage + self.queue_weight * queue
+            loss_utility = 0.0
+            if self.loss_service is not None:
+                loss_utility = sum(self.loss_service[i] for i in group)
+                fitness += self.loss_weight * loss_utility
+            found = Scored(group, coverage, queue, fitness, duration, loss_utility)
             self._scores[group] = found
         return found
 
@@ -126,7 +153,10 @@ class GroupProblem:
             for i in range(self.n):
                 if i in group:
                     continue
-                gain = self.weight * (float(gains[i]) - base) + self.queue_service[i]
+                gain = (self.coverage_weight * (float(gains[i]) - base)
+                        + self.queue_weight * self.queue_service[i])
+                if self.loss_service is not None:
+                    gain += self.loss_weight * self.loss_service[i]
                 if gain <= TOLERANCE:
                     continue
                 if per_second:
