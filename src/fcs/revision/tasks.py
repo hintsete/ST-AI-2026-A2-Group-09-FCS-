@@ -198,11 +198,11 @@ def synthetic_arrays(train: int = 1500, seed: int = 0) -> dict[str, np.ndarray]:
 
 class TaskData:
     def __init__(self, spec: TaskSpec, arrays: Mapping[str, np.ndarray], device: torch.device,
-                 content: str) -> None:
+                 content: str, *, splits=("train", "val", "test")) -> None:
         self.spec, self.device, self.content_sha256 = spec, device, content
         self.labels = np.asarray(arrays["train_y"])
-        self.x = {s: torch.from_numpy(np.asarray(arrays[f"{s}_x"])).to(device) for s in ("train", "val", "test")}
-        self.y = {s: torch.from_numpy(np.asarray(arrays[f"{s}_y"])).to(device) for s in ("train", "val", "test")}
+        self.x = {s: torch.from_numpy(np.asarray(arrays[f"{s}_x"])).to(device) for s in splits}
+        self.y = {s: torch.from_numpy(np.asarray(arrays[f"{s}_y"])).to(device) for s in splits}
 
     def batch(self, split: str, index: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         x = self.x[split][index].to(torch.float32).div_(255.0)

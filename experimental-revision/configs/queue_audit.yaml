@@ -1,0 +1,19 @@
+# Frozen before execution, 2026-12-28. Four development runs, no test evaluation.
+base_config: experimental-revision/configs/main.yaml
+base_config_sha256: c2e6a8f86007ced4244644eda1ed56180de62e36f1e2cdd657d5d52abce23376
+output_root: outputs/queue-audit/queue-activity-dropout-p29001-v1
+partition: 29001
+epsilon: 1.0e-12
+enumeration_cap: 10000
+progress_every: 25
+device: cpu
+wall_seconds_per_run: 900
+wall_seconds_total: 3600
+memory_mib_per_run: 4096
+preparation:
+  branch: queue-audit
+  head: c965e5dc50a065f8a3dd1ead12609edb8d59a26f
+  dirty_paths_before_edit: []
+  production_sha256_before_edit: ed05f62222d1254fab6352ef0cc43ec5141e3c01b15e466db19d59df4b1030e2
+  historical_main_sha256: c55e3f1d8b2a4e951a9ce514cc77507db78c34461ba1ebac13e04c8fcf7c3c9f
+  historical_main_source_commit_verified_by_hash: 5450008
