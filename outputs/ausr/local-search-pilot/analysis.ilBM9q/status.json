@@ -1,0 +1,11 @@
+{
+  "planned_runs": 6,
+  "finished_runs": 6,
+  "incomplete_blocks_left_out": 0,
+  "partitions_per_condition": {
+    "femnist/moderate/0.1": 1
+  },
+  "blocks_run_on_mixed_devices": 0,
+  "diverged_runs": [],
+  "complete": true
+}

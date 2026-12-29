@@ -6,6 +6,8 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from .search import LOCAL_SEARCH_COUNTS
+
 
 def jain(values: Sequence[float]) -> float | None:
     array = np.asarray(list(values), dtype=np.float64)
@@ -36,6 +38,8 @@ def fairness(accepted: Mapping[str, int], eligible: Mapping[str, int]) -> dict:
 
 def summarize_telemetry(rounds: Sequence[dict]) -> dict:
     search = [record["search"] for record in rounds if "objective_evaluations" in record["search"]]
+    comparable = [record for record in search if "incumbent_fitness" in record]
+    local = [record for record in search if record.get("search_mode") == "local-search"]
     totals = ("gradient_report_upload_seconds", "gradient_report_attempted_bytes", "gradient_report_valid_bytes",
               "scheduler_runtime_ms")
     return {
@@ -48,6 +52,11 @@ def summarize_telemetry(rounds: Sequence[dict]) -> dict:
         "fitness_requests_total": sum(record["fitness_requests"] for record in search)
         if search and "fitness_requests" in search[0] else None,
         "objective_value_mean": float(np.mean([record["final_fitness"] for record in search])) if search else None,
+        **({
+            "initial_greedy_objective_mean": float(np.mean([record["incumbent_fitness"] for record in comparable])),
+            "objective_gain_over_greedy_mean": float(np.mean([record["gain_over_greedy"] for record in comparable])),
+        } if comparable else {}),
+        **{f"{key}_total": sum(record[key] for record in local) for key in LOCAL_SEARCH_COUNTS if local},
         "queue_backlog_total_mean": float(np.mean([record["queue_backlog_total"] for record in search]))
         if search else None,
         "queue_backlog_total_final": search[-1]["queue_backlog_total"] if search else None,

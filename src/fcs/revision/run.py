@@ -32,7 +32,8 @@ from .environment import (
     verify_traces,
 )
 from .metrics import fairness, summarize_telemetry
-from .policies import AcceptedQueuePolicy, create_policy
+from .policies import OWN, SEARCH_MODES, AcceptedQueuePolicy, create_policy
+from .search import LOCAL_SEARCH_COUNTS, LOCAL_SEARCH_DEFAULT_BUDGET, validate_swap_budget
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
@@ -42,7 +43,7 @@ PACKAGE = Path(__file__).resolve().parents[1]
 CODE_FILES = (
     "baselines.py", "deadlines.py", "dropout.py", "environment.py", "capacity_reference.py", "planner.py",
     "reproducibility.py", "model.py", "accounting.py", "rounds.py", "federation.py", "revision/search.py", "revision/policies.py", "revision/environment.py",
-    "revision/tasks.py", "revision/metrics.py", "revision/run.py",
+    "revision/tasks.py", "revision/metrics.py", "revision/mutation.py", "revision/run.py",
 )
 ENVIRONMENT = Path("data/experiment/processed/flhetbench/environment.json")
 
@@ -82,6 +83,13 @@ class Study:
             raise ValueError(f"pressures must come from {sorted(PRESSURE_QUANTILES)}")
         if not 1 <= self.test_last_rounds <= self.rounds or self.clients_per_round > self.clients:
             raise ValueError("invalid round or client counts")
+        for method, options in self.method_options.items():
+            if method in OWN and options.get("search", OWN[method]["search"]) not in (
+                *SEARCH_MODES, "greedy_per_second"
+            ):
+                raise ValueError(f"{method}: unknown AUSR search mode")
+            if "local_search_budget" in options:
+                validate_swap_budget(options["local_search_budget"])
         return self
 
     def settings(self) -> dict[str, Any]:
@@ -327,13 +335,14 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
                 "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total",
-                "objective_evaluations", "repair_count", "repair_removals") if k in evidence} | backlog,
+                "objective_evaluations", "repair_count", "repair_removals", "search_mode",
+                *LOCAL_SEARCH_COUNTS) if k in evidence} | backlog,
         })
         if progress and round_id % 50 == 0:
             progress(f"    round {round_id}/{study.rounds}  val {validation['accuracy']:.3f}")
 
     offered = [r for r in rounds if r["candidates"]]
-    searched = [r["search"] for r in rounds if "gain_over_greedy" in r["search"] and r["candidates"] >= 2]
+    searched = [r["search"] for r in rounds if r["search"].get("search_mode") == "ga" and r["candidates"] >= 2]
     similar = [r["similarity"] for r in rounds if "similarity" in r]
     invited = totals["invited"]
     summary = {
@@ -467,6 +476,10 @@ def main() -> None:
     parser.add_argument("--worker", default="1/1", help="i/n: this process's share of the shard, one per GPU")
     parser.add_argument("--partitions", help="only these, for example 1-4")
     parser.add_argument("--methods", help="only these, comma separated")
+    parser.add_argument("--search-mode", choices=SEARCH_MODES,
+                        help="override the search algorithm for the selected AUSR methods")
+    parser.add_argument("--local-search-budget", type=int,
+                        help=f"maximum proposed swaps per round (default {LOCAL_SEARCH_DEFAULT_BUDGET})")
     parser.add_argument("--max-hours", type=float, help="stop before starting a run that may not finish")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--output-root")
@@ -485,6 +498,23 @@ def main() -> None:
     methods = set(arguments.methods.split(",")) if arguments.methods else set(study.methods)
     if not methods <= set(study.methods):
         parser.error("unknown method for this study")
+    if arguments.search_mode is not None or arguments.local_search_budget is not None:
+        if not methods <= OWN.keys():
+            parser.error("search overrides require AUSR methods")
+        options = {**study.method_options}
+        for method in methods:
+            settings = dict(options.get(method, {}))
+            if arguments.search_mode is not None:
+                settings["search"] = arguments.search_mode
+            if arguments.local_search_budget is not None:
+                if settings.get("search", OWN[method]["search"]) != "local-search":
+                    parser.error("--local-search-budget requires local-search mode")
+                settings["local_search_budget"] = arguments.local_search_budget
+            options[method] = settings
+        try:
+            study = Study(**{**asdict(study), "method_options": options}).validate()
+        except ValueError as error:
+            parser.error(str(error))
     runs = [r for r in plan(study) if r["partition"] in mine and r["method"] in methods]
     runs = worker_share(runs, worker, workers)
     print(f"{study.study_id}: {len(runs)} of {len(plan(study))} runs, partitions {sorted(mine)}")

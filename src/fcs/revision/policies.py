@@ -22,7 +22,12 @@ from ..capacity_reference import build_reference_archive
 from ..deadlines import ResourceReservation
 from ..planner import PlannerConfig, solve_archive_mixture
 from ..reproducibility import keyed_seed
-from .search import GroupArchive, GroupProblem, SearchConfig, genetic_search
+from .search import (
+    LOCAL_SEARCH_DEFAULT_BUDGET, GroupArchive, GroupProblem, SearchConfig, genetic_search,
+    local_search, validate_swap_budget,
+)
+
+SEARCH_MODES = ("greedy", "ga", "local-search")
 
 
 def similarity_matrix(vectors: np.ndarray) -> np.ndarray:
@@ -346,18 +351,21 @@ class AcceptedQueuePolicy(GradientPolicy):
     """The proposed scheduler: capacity-limited queues plus gradient coverage.
 
     ``search`` is "greedy" (the start group only), "greedy_per_second" (gain per
-    second of upload, so slow clients do not crowd out several fast ones) or "ga".
+    second of upload), "ga" or "local-search" (bounded one-for-one exchanges).
     Every other part is shared, so these arms differ in nothing else.
     """
     policy_name = "ACCEPTED_QUEUE_COVERAGE"
 
     def __init__(self, population, seed, *, search="ga", credit="accepted", repair=True, memory=True,
                  request_rate=0.1, coverage_weight=1.0, reference_seed=0, estimator_p0=0.5,
-                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128):
+                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128,
+                 local_search_budget: int = LOCAL_SEARCH_DEFAULT_BUDGET):
         super().__init__(population, seed)
-        if search not in ("greedy", "greedy_per_second", "ga") or credit not in ("accepted", "selection"):
+        if search not in (*SEARCH_MODES, "greedy_per_second") or credit not in ("accepted", "selection"):
             raise ValueError("unknown search or credit mode")
+        validate_swap_budget(local_search_budget)
         self.search, self.credit = search, credit
+        self.local_search_budget = local_search_budget
         base = search_config or SearchConfig()
         self.search_config = SearchConfig(**{**base.__dict__, "repair_enabled": repair, "memory_enabled": memory})
         self.request_rate, self.coverage_weight = request_rate, coverage_weight
@@ -367,7 +375,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if search == "ga" and memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -409,15 +417,20 @@ class AcceptedQueuePolicy(GradientPolicy):
             ids, similarity_matrix(vectors), self.queue[at], self.acceptance[at],
             [candidates[k].compute_seconds for k in ids], [candidates[k].upload_seconds for k in ids],
             deadline, metadata_seconds, self.coverage_weight)
-        if self.search != "ga":
-            chosen = problem.greedy(per_second=self.search == "greedy_per_second")
-            audit = {"final_fitness": chosen.fitness}
-        else:
+        if self.search == "ga":
             result = genetic_search(problem, self.search_config, seed=self.seed, round_id=round_id,
                                     archive=self.archive)
             chosen, audit = result.selected, result.audit
+        elif self.search == "local-search":
+            result = local_search(problem, self.local_search_budget, seed=self.seed, round_id=round_id)
+            chosen, audit = result.selected, result.audit
+        else:
+            chosen = problem.greedy(per_second=self.search == "greedy_per_second")
+            audit = {"final_fitness": chosen.fitness}
+            if self.search == "greedy":
+                audit.update(incumbent_fitness=chosen.fitness, gain_over_greedy=0.0)
         group = tuple(ids[i] for i in chosen.group)
-        audit = {**audit, "coverage": chosen.coverage, "queue_service": chosen.queue,
+        audit = {**audit, "search_mode": self.search, "coverage": chosen.coverage, "queue_service": chosen.queue,
                  "queue_total": float(self.queue.sum()), "objective_evaluations": problem.objective_evaluations,
                  "repair_count": problem.repair_count, "repair_removals": problem.repair_removals}
         return BaselineDecision(self.policy_name, group, group, {}, audit)
@@ -439,8 +452,15 @@ LABELS = {
     "greedy": "Greedy only (ours, no GA)", "ga": "Full method (ours, GA + archive)",
     "row_a": "GA, invitation credit", "row_b": "GA, accepted credit", "row_c": "GA + repair",
     "greedy_cost": "Greedy by gain per upload second",
+    "b0_greedy": "Greedy",
+    "b0_ga20": "Original GA, 20 generations",
+    "b0_ga_optimized5": "Feasible crossover + guided swap, 5 generations",
 }
 OWN = {
+    "b0_greedy": dict(search="greedy", memory=False),
+    "b0_ga20": dict(search="ga", memory=False),
+    "b0_ga_optimized5": dict(search="ga", memory=False, search_config=SearchConfig(
+        generations=5, crossover_mode="feasible", mutation_mode="guided-swap")),
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
@@ -448,6 +468,9 @@ OWN = {
     "row_c": dict(search="ga", memory=False),
     "greedy_cost": dict(search="greedy_per_second"),
 }
+for budget in (10, 30, 50):
+    LABELS[f"b0_local{budget}"] = f"Local search, {budget} swaps"
+    OWN[f"b0_local{budget}"] = dict(search="local-search", memory=False, local_search_budget=budget)
 SIMPLE = {
     "random": RandomFeasiblePolicy, "fedcs": FedCSPolicy, "oort": CorrectedOort,
     "powd": RefilledPowerOfChoice, "fedfair3": FedFair3Prose, "fedfair3_eq5": FedFair3Equation,

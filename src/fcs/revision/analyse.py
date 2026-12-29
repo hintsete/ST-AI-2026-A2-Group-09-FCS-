@@ -19,6 +19,7 @@ from ..femnist_evaluation_statistics import exact_wilcoxon
 from ..reproducibility import keyed_seed
 from .policies import LABELS
 from .run import Study, load_study, plan
+from .search import LOCAL_SEARCH_COUNTS
 
 ENDPOINTS = {  # endpoint: higher is better
     "jain_accepted": True, "jain_eligibility_normalised": True, "test_accuracy": True, "test_loss": False,
@@ -32,6 +33,12 @@ TELEMETRY_REPORTED = (
     "gradient_report_attempted_bytes_total", "gradient_report_valid_bytes_total", "queue_backlog_total_mean",
     "queue_backlog_total_final", "queue_backlog_max", "objective_value_mean", "repair_count_total",
     "repair_removals_total", "fitness_requests_total", "objective_evaluations_total",
+)
+SEARCH_COMPARISON_METRICS = (
+    "scheduler_runtime_ms_median", "scheduler_runtime_ms_total", "jain_eligibility_normalised",
+    "test_accuracy", "deadline_miss_rate", "accepted", "invited", "objective_evaluations_total",
+    "initial_greedy_objective_mean", "objective_value_mean", "objective_gain_over_greedy_mean",
+    *(f"{key}_total" for key in LOCAL_SEARCH_COUNTS),
 )
 
 
@@ -162,6 +169,45 @@ def _style(position: int) -> dict[str, Any]:
     return {"color": colours[position % 6], "linestyle": ("-", "--", ":")[position // 6 % 3], "linewidth": 1.4}
 
 
+def search_comparison(study: Study, blocks: dict, output: Path) -> None:
+    """Side-by-side diagnostics for matched search arms."""
+    if not blocks:
+        return
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    table = []
+    for (task, pressure, alpha), block in blocks.items():
+        fig, (tradeoff, gain) = plt.subplots(1, 2, figsize=(12, 4.8))
+        for index, method in enumerate(study.methods):
+            runs = [methods[method] for methods in block.values()]
+            row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
+                   "label": LABELS[method], "partitions": len(runs)}
+            for metric in SEARCH_COMPARISON_METRICS:
+                values = [run[metric] for run in runs if run.get(metric) is not None]
+                row[metric] = float(np.mean(values)) if values else None
+            table.append(row)
+            color = _style(index)["color"]
+            if row["scheduler_runtime_ms_median"] is not None and row["jain_eligibility_normalised"] is not None:
+                tradeoff.scatter(row["scheduler_runtime_ms_median"], row["jain_eligibility_normalised"],
+                                 color=color, label=LABELS[method])
+            if row["objective_gain_over_greedy_mean"] is not None:
+                gain.barh(index, row["objective_gain_over_greedy_mean"], color=color)
+        tradeoff.set(xlabel="Median scheduler runtime per round (ms)", ylabel="Eligibility-normalised Jain")
+        if tradeoff.has_data():
+            tradeoff.legend(fontsize=7)
+        gain.set_yticks(range(len(study.methods)), [LABELS[method] for method in study.methods])
+        gain.invert_yaxis()
+        gain.set_xlabel("Mean objective gain over the same-round Greedy cohort")
+        fig.tight_layout()
+        path = output / f"search_tradeoffs_{task}_{pressure}_a{alpha:g}"
+        fig.savefig(f"{path}.pdf")
+        fig.savefig(f"{path}.png", dpi=160)
+        plt.close(fig)
+    write_csv(output / "search_comparison.csv", table)
+
+
 def figures(study: Study, blocks: dict, output: Path, benchmark: Path | None) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -212,6 +258,8 @@ def main() -> None:
     parser.add_argument("--references", default="ga,greedy")
     parser.add_argument("--benchmark", type=Path)
     parser.add_argument("--output-root")
+    parser.add_argument("--search-comparison", action="store_true",
+                        help="compare scheduler runtime, fairness and within-round gains over Greedy")
     arguments = parser.parse_args()
     study = load_study(arguments.config)
     if arguments.output_root:
@@ -224,6 +272,8 @@ def main() -> None:
     write_csv(arguments.output / "paired_tests.csv", comparisons(study, blocks, references))
     write_csv(arguments.output / "ga_versus_greedy.csv", ga_versus_greedy(blocks))
     figures(study, blocks, arguments.output, arguments.benchmark)
+    if arguments.search_comparison:
+        search_comparison(study, blocks, arguments.output)
     planned = len(plan(study))
     status = {"planned_runs": planned, "finished_runs": len(rows), "incomplete_blocks_left_out": skipped,
               "partitions_per_condition": {"/".join(map(str, k)): len(v) for k, v in blocks.items()},
