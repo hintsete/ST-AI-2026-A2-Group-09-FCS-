@@ -17,6 +17,7 @@ import numpy as np
 
 from ..femnist_evaluation_statistics import exact_wilcoxon
 from ..reproducibility import keyed_seed
+from .metrics import OPERATOR_SUMMARY_FIELDS
 from .policies import LABELS
 from .run import Study, load_study, plan
 
@@ -123,6 +124,9 @@ def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
     has_telemetry = any("scheduler_runtime_ms_median" in run for condition in blocks.values()
                         for methods in condition.values() for run in methods.values())
     endpoints = (*REPORTED, *TELEMETRY_REPORTED) if has_telemetry else REPORTED
+    if any("crossover_operations_total" in run for condition in blocks.values()
+           for methods in condition.values() for run in methods.values()):
+        endpoints = (*endpoints, "scheduler_runtime_ms_total", *OPERATOR_SUMMARY_FIELDS)
     for (task, pressure, alpha), block in blocks.items():
         for method in study.methods:
             row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
@@ -151,7 +155,7 @@ def ga_versus_greedy(blocks: dict) -> list[dict[str, Any]]:
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if rows:
         with path.open("w", newline="", encoding="utf-8") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
 
