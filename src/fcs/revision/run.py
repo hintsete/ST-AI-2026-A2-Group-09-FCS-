@@ -32,7 +32,8 @@ from .environment import (
     verify_traces,
 )
 from .metrics import fairness, summarize_telemetry
-from .policies import AcceptedQueuePolicy, create_policy
+from .policies import OWN, AcceptedQueuePolicy, create_policy
+from .search import CROSSOVER_MODES, OPERATOR_TOTALS
 from .tasks import (
     Diverged, Learner, Partition, TaskData, content_sha256, dirichlet_partition, fedavg, head_payload_bytes,
     load_task, payload_bytes,
@@ -82,6 +83,9 @@ class Study:
             raise ValueError(f"pressures must come from {sorted(PRESSURE_QUANTILES)}")
         if not 1 <= self.test_last_rounds <= self.rounds or self.clients_per_round > self.clients:
             raise ValueError("invalid round or client counts")
+        if any(options.get("crossover_mode", "uniform") not in CROSSOVER_MODES
+               for options in self.method_options.values()):
+            raise ValueError(f"crossover_mode must be one of {CROSSOVER_MODES}")
         return self
 
     def settings(self) -> dict[str, Any]:
@@ -327,7 +331,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
             "search": {k: evidence[k] for k in (
                 "gain_over_greedy", "final_fitness", "incumbent_fitness", "fitness_requests",
                 "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total",
-                "objective_evaluations", "repair_count", "repair_removals") if k in evidence} | backlog,
+                "objective_evaluations", "repair_count", "repair_removals", *OPERATOR_TOTALS,
+                "population_unique_fraction_mean", "population_unique_fraction_final") if k in evidence} | backlog,
         })
         if progress and round_id % 50 == 0:
             progress(f"    round {round_id}/{study.rounds}  val {validation['accuracy']:.3f}")
@@ -467,6 +472,8 @@ def main() -> None:
     parser.add_argument("--worker", default="1/1", help="i/n: this process's share of the shard, one per GPU")
     parser.add_argument("--partitions", help="only these, for example 1-4")
     parser.add_argument("--methods", help="only these, comma separated")
+    parser.add_argument("--crossover-mode", choices=CROSSOVER_MODES,
+                        help="override crossover for the selected AUSR methods and record operator metrics")
     parser.add_argument("--max-hours", type=float, help="stop before starting a run that may not finish")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--output-root")
@@ -485,6 +492,14 @@ def main() -> None:
     methods = set(arguments.methods.split(",")) if arguments.methods else set(study.methods)
     if not methods <= set(study.methods):
         parser.error("unknown method for this study")
+    if arguments.crossover_mode:
+        if not methods <= OWN.keys():
+            parser.error("--crossover-mode requires AUSR methods")
+        options = dict(study.method_options)
+        for method in methods:
+            options[method] = {**options.get(method, {}), "crossover_mode": arguments.crossover_mode,
+                               "track_operator_metrics": True}
+        study = Study(**{**asdict(study), "method_options": options})
     runs = [r for r in plan(study) if r["partition"] in mine and r["method"] in methods]
     runs = worker_share(runs, worker, workers)
     print(f"{study.study_id}: {len(runs)} of {len(plan(study))} runs, partitions {sorted(mine)}")

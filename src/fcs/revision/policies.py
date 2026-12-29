@@ -353,13 +353,19 @@ class AcceptedQueuePolicy(GradientPolicy):
 
     def __init__(self, population, seed, *, search="ga", credit="accepted", repair=True, memory=True,
                  request_rate=0.1, coverage_weight=1.0, reference_seed=0, estimator_p0=0.5,
-                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128):
+                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128,
+                 crossover_mode: str | None = None, track_operator_metrics: bool | None = None):
         super().__init__(population, seed)
         if search not in ("greedy", "greedy_per_second", "ga") or credit not in ("accepted", "selection"):
             raise ValueError("unknown search or credit mode")
         self.search, self.credit = search, credit
         base = search_config or SearchConfig()
-        self.search_config = SearchConfig(**{**base.__dict__, "repair_enabled": repair, "memory_enabled": memory})
+        settings = {**base.__dict__, "repair_enabled": repair, "memory_enabled": memory}
+        if crossover_mode is not None:
+            settings["crossover_mode"] = crossover_mode
+        if track_operator_metrics is not None:
+            settings["track_operator_metrics"] = track_operator_metrics
+        self.search_config = SearchConfig(**settings)
         self.request_rate, self.coverage_weight = request_rate, coverage_weight
         self.reference_seed, self.alpha = reference_seed, estimator_alpha
         self.ids = tuple(sorted(self.population))
@@ -367,7 +373,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -439,8 +445,11 @@ LABELS = {
     "greedy": "Greedy only (ours, no GA)", "ga": "Full method (ours, GA + archive)",
     "row_a": "GA, invitation credit", "row_b": "GA, accepted credit", "row_c": "GA + repair",
     "greedy_cost": "Greedy by gain per upload second",
+    "b0_uniform": "B0 / Uniform crossover", "b0_feasible": "B0 / Feasible crossover",
 }
 OWN = {
+    "b0_uniform": dict(search="ga", memory=False, track_operator_metrics=True),
+    "b0_feasible": dict(search="ga", memory=False, crossover_mode="feasible", track_operator_metrics=True),
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
