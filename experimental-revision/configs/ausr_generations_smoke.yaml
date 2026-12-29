@@ -1,0 +1,9 @@
+study_id: ausr_generations_smoke
+output_root: outputs/ausr/ga-generations-smoke
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods:
+  [b0_uniform_g20, b0_uniform_g10, b0_uniform_g5, b0_feasible_swap_g20, b0_feasible_swap_g10, b0_feasible_swap_g5]
+alphas: [0.1]
+partitions: [101]
+rounds: 10

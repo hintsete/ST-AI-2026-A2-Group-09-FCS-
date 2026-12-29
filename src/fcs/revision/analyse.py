@@ -17,7 +17,8 @@ import numpy as np
 
 from ..femnist_evaluation_statistics import exact_wilcoxon
 from ..reproducibility import keyed_seed
-from .policies import LABELS
+from .metrics import OPERATOR_SUMMARY_FIELDS
+from .policies import GENERATION_METHODS, LABELS
 from .run import Study, load_study, plan
 
 ENDPOINTS = {  # endpoint: higher is better
@@ -123,6 +124,9 @@ def describe(study: Study, blocks: dict) -> list[dict[str, Any]]:
     has_telemetry = any("scheduler_runtime_ms_median" in run for condition in blocks.values()
                         for methods in condition.values() for run in methods.values())
     endpoints = (*REPORTED, *TELEMETRY_REPORTED) if has_telemetry else REPORTED
+    if any("crossover_operations_total" in run for condition in blocks.values()
+           for methods in condition.values() for run in methods.values()):
+        endpoints = (*endpoints, "scheduler_runtime_ms_total", *OPERATOR_SUMMARY_FIELDS)
     for (task, pressure, alpha), block in blocks.items():
         for method in study.methods:
             row = {"task": task, "pressure": pressure, "alpha": alpha, "method": method,
@@ -151,7 +155,7 @@ def ga_versus_greedy(blocks: dict) -> list[dict[str, Any]]:
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if rows:
         with path.open("w", newline="", encoding="utf-8") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
 
@@ -160,6 +164,106 @@ def _style(position: int) -> dict[str, Any]:
     # Eleven lines: colour plus dash keeps them apart in grey-scale print.
     colours = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9", "#E69F00")
     return {"color": colours[position % 6], "linestyle": ("-", "--", ":")[position // 6 % 3], "linewidth": 1.4}
+
+
+def generation_reports(study: Study, blocks: dict, output: Path) -> None:
+    """Compare the generation sweep and aggregate its scored population snapshots."""
+    if not set(study.methods) <= GENERATION_METHODS.keys() or "b0_uniform_g20" not in study.methods:
+        return
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    comparison, convergence = [], []
+    for (task, pressure, alpha), block in blocks.items():
+        condition = {"task": task, "pressure": pressure, "alpha": alpha}
+        values = {}
+        fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+        for position, method in enumerate(study.methods):
+            runs = [partition[method] for partition in block.values()]
+            by_generation = defaultdict(list)
+            gains = []
+            for run in runs:
+                for line in (run["folder"] / "rounds.jsonl").read_text(encoding="utf-8").splitlines():
+                    search = json.loads(line)["search"]
+                    trace = search["generation_trace"]
+                    if trace:
+                        gains.append(search["gain_over_greedy"])
+                    for row in trace:
+                        by_generation[row["generation"]].append(row)
+            curve = []
+            for generation, samples in sorted(by_generation.items()):
+                averages = {key: _mean(sample[key] for sample in samples)
+                            for key in samples[0] if key != "generation"}
+                curve.append({**condition, "method": method, "generation": generation,
+                              "round_samples": len(samples), **averages})
+            convergence.extend(curve)
+            for axis, key in zip(axes, ("best_objective", "best_gain_over_greedy"), strict=True):
+                axis.plot([p["generation"] for p in curve],
+                          [p[key] if p[key] is not None else np.nan for p in curve],
+                          marker=".", label=LABELS[method], **_style(position))
+            values[method] = {
+                **{key: _mean(run[key] for run in runs) for key in (
+                    "scheduler_runtime_ms_total", "scheduler_runtime_ms_median", "objective_evaluations_total",
+                    "objective_value_mean", "jain_eligibility_normalised", "test_accuracy", "deadline_miss_rate",
+                    "accepted", "invited", "repair_count_total"
+                )},
+                "final_validation_accuracy": _mean(run["final_val"]["accuracy"] for run in runs),
+                "objective_gain_over_greedy": _mean(gains),
+            }
+
+        axes[0].set(xlabel="Generation (0 = initialization)", ylabel="Mean best objective")
+        axes[1].set(xlabel="Generation (0 = initialization)", ylabel="Mean best objective gain over Greedy")
+        axes[1].legend(fontsize=7)
+        suffix = f"{task}_{pressure}_a{alpha:g}"
+        _save_generation_figure(plt, fig, output / f"ga_convergence_{suffix}")
+
+        fig, axis = plt.subplots(figsize=(8.5, 4.5))
+        labels = [LABELS[method] for method in study.methods]
+        axis.barh(labels, [v["scheduler_runtime_ms_median"] for v in values.values()])
+        axis.invert_yaxis()
+        axis.set_xlabel("Median scheduler runtime per round (ms), averaged over partitions")
+        _save_generation_figure(plt, fig, output / f"ga_scheduler_runtime_{suffix}")
+
+        for method, current in values.items():
+            family, _ = GENERATION_METHODS[method]
+            references = dict.fromkeys(("b0_uniform_g20", f"{family}_g20"))
+            for reference in references:
+                if reference not in values:
+                    continue
+                baseline = values[reference]
+                time_ms = current["scheduler_runtime_ms_total"]
+                baseline_evaluations = baseline["objective_evaluations_total"]
+                comparison.append({
+                    **condition, "method": method, "reference": reference, "partitions": len(block), **current,
+                    "runtime_speedup": baseline["scheduler_runtime_ms_total"] / time_ms if time_ms else None,
+                    "objective_evaluation_reduction_percent":
+                        100 * (1 - current["objective_evaluations_total"] / baseline_evaluations)
+                        if baseline_evaluations else None,
+                    "fairness_change_pp": _change_pp(current, baseline, "jain_eligibility_normalised"),
+                    "test_accuracy_change_pp": _change_pp(current, baseline, "test_accuracy"),
+                    "final_validation_accuracy_change_pp": _change_pp(current, baseline, "final_validation_accuracy"),
+                    "deadline_miss_change_pp": _change_pp(current, baseline, "deadline_miss_rate"),
+                })
+    write_csv(output / "ga_generation_comparison.csv", comparison)
+    write_csv(output / "ga_convergence.csv", convergence)
+
+
+def _mean(values) -> float | None:
+    known = [value for value in values if value is not None]
+    return float(np.mean(known)) if known else None
+
+
+def _change_pp(current: dict, baseline: dict, key: str) -> float | None:
+    a, b = current[key], baseline[key]
+    return 100 * (a - b) if a is not None and b is not None else None
+
+
+def _save_generation_figure(plt, figure, path: Path) -> None:
+    figure.tight_layout()
+    figure.savefig(f"{path}.pdf")
+    figure.savefig(f"{path}.png", dpi=160)
+    plt.close(figure)
 
 
 def figures(study: Study, blocks: dict, output: Path, benchmark: Path | None) -> None:
@@ -224,6 +328,7 @@ def main() -> None:
     write_csv(arguments.output / "paired_tests.csv", comparisons(study, blocks, references))
     write_csv(arguments.output / "ga_versus_greedy.csv", ga_versus_greedy(blocks))
     figures(study, blocks, arguments.output, arguments.benchmark)
+    generation_reports(study, blocks, arguments.output)
     planned = len(plan(study))
     status = {"planned_runs": planned, "finished_runs": len(rows), "incomplete_blocks_left_out": skipped,
               "partitions_per_condition": {"/".join(map(str, k)): len(v) for k, v in blocks.items()},

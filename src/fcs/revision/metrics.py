@@ -6,6 +6,14 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from .search import OPERATOR_TOTALS
+
+
+OPERATOR_SUMMARY_FIELDS = (
+    *(f"{key}_total" for key in OPERATOR_TOTALS), "crossover_infeasible_rate", "post_mutation_infeasible_rate",
+    "mutation_attempt_rate", "repair_rate", "population_unique_fraction_mean", "population_unique_fraction_final_mean",
+)
+
 
 def jain(values: Sequence[float]) -> float | None:
     array = np.asarray(list(values), dtype=np.float64)
@@ -52,4 +60,26 @@ def summarize_telemetry(rounds: Sequence[dict]) -> dict:
         if search else None,
         "queue_backlog_total_final": search[-1]["queue_backlog_total"] if search else None,
         "queue_backlog_max": max((record["queue_backlog_max"] for record in search), default=None),
+        **summarize_operators(search),
     }
+
+
+def summarize_operators(search: Sequence[dict]) -> dict:
+    measured = [record for record in search if "crossover_operations" in record]
+    if not measured:
+        return {}
+    totals = {key: sum(record[key] for record in measured) for key in OPERATOR_TOTALS}
+    requests = sum(record["fitness_requests"] for record in measured)
+    diversity = [r["population_unique_fraction_mean"] for r in measured if r["population_unique_fraction_mean"] is not None]
+    final_diversity = [r["population_unique_fraction_final"] for r in measured
+                       if r["population_unique_fraction_final"] is not None]
+    return {**{f"{k}_total": v for k, v in totals.items()},
+            "crossover_infeasible_rate": totals["infeasible_after_crossover"] / totals["crossover_offspring"]
+            if totals["crossover_offspring"] else None,
+            "post_mutation_infeasible_rate": totals["infeasible_after_mutation"] / totals["mutated_offspring"]
+            if totals["mutated_offspring"] else None,
+            "mutation_attempt_rate": totals["mutation_attempts"] / totals["mutated_offspring"]
+            if totals["mutated_offspring"] else None,
+            "repair_rate": totals["repair_required_requests"] / requests if requests else None,
+            "population_unique_fraction_mean": float(np.mean(diversity)) if diversity else None,
+            "population_unique_fraction_final_mean": float(np.mean(final_diversity)) if final_diversity else None}

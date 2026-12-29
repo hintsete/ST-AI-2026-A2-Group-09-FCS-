@@ -1,0 +1,36 @@
+{
+  "code_sha256": "212f1cb9f967aeab69b41ccdb4346f7424e75da268aca5276db6025ebecaf792",
+  "data_sha256": "4ce5974dcf74ba0e296d64b94e2969a7dcf6e44c44ae19456c8a488e018b7695",
+  "learning_rate": 0.1,
+  "run": {
+    "alpha": 0.1,
+    "method": "b0_uniform_g5",
+    "partition": 101,
+    "pressure": "moderate",
+    "run_id": "femnist-moderate-a0.1-p101-b0_uniform_g5",
+    "task": "femnist"
+  },
+  "settings": {
+    "batch_size": 32,
+    "clients": 300,
+    "clients_per_round": 10,
+    "coverage_weight": 1.0,
+    "dropout_mean": 0.3,
+    "local_epochs": 1,
+    "master_seed": 20261224,
+    "method_options": {},
+    "minimum_client_examples": 20,
+    "probe_examples": 16,
+    "report_allowance_seconds": 1.5,
+    "request_rate": 0.1,
+    "round_seconds": 600.0,
+    "rounds": 100,
+    "scheduler_reserve_seconds": 0.74,
+    "test_last_rounds": 10,
+    "upload_variation": true
+  },
+  "trace_sha256": {
+    "environment.json": "4edbe6990ec92703dd57935ecc436456d9d4da6a2a9b0d66c35fe8723813db5c",
+    "upload_variation.npz": "a32b631c23e495a79d1286a5f2363b9a6d963e609527c2df440d34918c26107b"
+  }
+}

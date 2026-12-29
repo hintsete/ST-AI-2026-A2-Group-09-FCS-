@@ -10,6 +10,7 @@ same chance to use the available capacity.
 from __future__ import annotations
 
 import math
+import time
 from typing import Mapping, Sequence
 
 import numpy as np
@@ -353,13 +354,30 @@ class AcceptedQueuePolicy(GradientPolicy):
 
     def __init__(self, population, seed, *, search="ga", credit="accepted", repair=True, memory=True,
                  request_rate=0.1, coverage_weight=1.0, reference_seed=0, estimator_p0=0.5,
-                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128):
+                 estimator_alpha=0.2, search_config: SearchConfig | None = None, archive_cap=128,
+                 crossover_mode: str | None = None, track_operator_metrics: bool | None = None,
+                 mutation_mode: str | None = None, mutation_exploration: float | None = None,
+                 ga_generations: int | None = None, track_generation_metrics: bool | None = None):
         super().__init__(population, seed)
         if search not in ("greedy", "greedy_per_second", "ga") or credit not in ("accepted", "selection"):
             raise ValueError("unknown search or credit mode")
         self.search, self.credit = search, credit
         base = search_config or SearchConfig()
-        self.search_config = SearchConfig(**{**base.__dict__, "repair_enabled": repair, "memory_enabled": memory})
+        settings = {**base.__dict__, "repair_enabled": repair, "memory_enabled": memory}
+        if crossover_mode is not None:
+            settings["crossover_mode"] = crossover_mode
+        if track_operator_metrics is not None:
+            settings["track_operator_metrics"] = track_operator_metrics
+        if mutation_mode is not None:
+            settings["mutation_mode"] = mutation_mode
+        if mutation_exploration is not None:
+            settings["mutation_exploration"] = mutation_exploration
+        if ga_generations is not None:
+            settings["generations"] = ga_generations
+            settings["track_generation_metrics"] = True
+        if track_generation_metrics is not None:
+            settings["track_generation_metrics"] = track_generation_metrics
+        self.search_config = SearchConfig(**settings)
         self.request_rate, self.coverage_weight = request_rate, coverage_weight
         self.reference_seed, self.alpha = reference_seed, estimator_alpha
         self.ids = tuple(sorted(self.population))
@@ -367,7 +385,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         self.queue = np.zeros(len(self.ids))
         self.acceptance = np.full(len(self.ids), float(estimator_p0))
         self.arrivals = np.zeros(len(self.ids))
-        self.archive = GroupArchive(archive_cap)
+        self.archive = GroupArchive(archive_cap) if memory else None
         self._online: tuple[str, ...] = ()
 
     def declare_reports(self, round_id, available, k):
@@ -401,6 +419,7 @@ class AcceptedQueuePolicy(GradientPolicy):
         return arrivals
 
     def prepare_selection(self, round_id, candidates, reports, deadline, metadata_seconds):
+        scheduler_started = time.perf_counter() if self.search_config.track_generation_metrics else None
         ids = tuple(sorted(candidates))
         self.arrivals = self.capacity_limited_arrivals(round_id, ids, candidates, deadline, metadata_seconds)
         at = [self.position[k] for k in ids]
@@ -414,7 +433,7 @@ class AcceptedQueuePolicy(GradientPolicy):
             audit = {"final_fitness": chosen.fitness}
         else:
             result = genetic_search(problem, self.search_config, seed=self.seed, round_id=round_id,
-                                    archive=self.archive)
+                                    archive=self.archive, scheduler_started=scheduler_started)
             chosen, audit = result.selected, result.audit
         group = tuple(ids[i] for i in chosen.group)
         audit = {**audit, "coverage": chosen.coverage, "queue_service": chosen.queue,
@@ -439,8 +458,15 @@ LABELS = {
     "greedy": "Greedy only (ours, no GA)", "ga": "Full method (ours, GA + archive)",
     "row_a": "GA, invitation credit", "row_b": "GA, accepted credit", "row_c": "GA + repair",
     "greedy_cost": "Greedy by gain per upload second",
+    "b0_uniform": "B0 / Uniform crossover", "b0_feasible": "B0 / Feasible crossover",
+    "b0_uniform_swap": "B0 / Uniform + guided swap", "b0_feasible_swap": "B0 / Feasible + guided swap",
 }
 OWN = {
+    "b0_uniform": dict(search="ga", memory=False, track_operator_metrics=True),
+    "b0_feasible": dict(search="ga", memory=False, crossover_mode="feasible", track_operator_metrics=True),
+    "b0_uniform_swap": dict(search="ga", memory=False, mutation_mode="guided-swap", track_operator_metrics=True),
+    "b0_feasible_swap": dict(search="ga", memory=False, crossover_mode="feasible", mutation_mode="guided-swap",
+                             track_operator_metrics=True),
     "greedy": dict(search="greedy"),
     "ga": dict(search="ga"),
     "row_a": dict(search="ga", credit="selection", repair=False, memory=False),
@@ -453,6 +479,14 @@ SIMPLE = {
     "powd": RefilledPowerOfChoice, "fedfair3": FedFair3Prose, "fedfair3_eq5": FedFair3Equation,
     "fedcsga": FedCSGAPolicy, "longfed": LongFedPolicy, "divfl": DivFLPolicy,
 }
+
+GENERATION_METHODS = {}
+for base, label in (("b0_uniform", "Uniform + bit-flip"), ("b0_feasible_swap", "Feasible + guided swap")):
+    for count in (20, 10, 5):
+        name = f"{base}_g{count}"
+        GENERATION_METHODS[name] = (base, count)
+        LABELS[name] = f"{label}, {count} generations"
+        OWN[name] = {**OWN[base], "ga_generations": count, "track_generation_metrics": True}
 
 
 def create_policy(name: str, population: Sequence, seed: int, *, clients_per_round: int,
