@@ -1,0 +1,8 @@
+study_id: ausr_femnist_smoke
+output_root: outputs/ausr/femnist-smoke-original
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [ga]
+alphas: [0.1]
+partitions: [101]
+rounds: 10

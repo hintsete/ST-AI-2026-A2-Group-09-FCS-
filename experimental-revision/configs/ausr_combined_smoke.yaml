@@ -1,0 +1,13 @@
+study_id: ausr_combined_smoke
+output_root: outputs/ausr/combined-smoke
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [ga, b0, ausr_combined, b0_ga5, b0_local30, greedy]
+method_options:
+  ausr_combined: {upload_quantile: 0.75, ga_generations: 5}
+gradient_reports:
+  ausr_combined: {mode: cache, refresh_rounds: 5}
+monitor_upload_groups: true
+alphas: [0.1]
+partitions: [101]
+rounds: 10

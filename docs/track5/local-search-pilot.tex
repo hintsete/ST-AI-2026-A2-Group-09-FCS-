@@ -1,0 +1,17 @@
+\begin{table*}[t]
+\centering
+\caption{Individual pilot (local search pilot). FEMNIST, partition 101, 100 rounds. $^{*}$Attempted report payload. Scheduler time is the round median.}
+\small
+\begin{tabular}{lrrrrrrrr}
+\hline
+Method & Norm. Jain & Raw Jain & Test (\%) & Miss (\%) & Accepted/round & Sched. ms & Report MB & Obj. evals \\
+\hline
+b0\_ga20 & 0.597 & 0.139 & 23.09 & 13.12 & 5.62 & 22.67 & 75.34$^{*}$ & 25,049 \\
+b0\_ga\_optimized5 & 0.570 & 0.139 & 4.79 & 14.35 & 5.45 & 23.80 & 75.34$^{*}$ & 9,747 \\
+b0\_greedy & 0.622 & 0.148 & 4.51 & 14.52 & 4.91 & 9.97 & 75.34$^{*}$ & 2,493 \\
+b0\_local10 & 0.607 & 0.148 & 3.82 & 12.92 & 4.80 & 12.28 & 75.34$^{*}$ & 2,925 \\
+b0\_local30 & 0.573 & 0.146 & 12.57 & 11.85 & 4.80 & 10.60 & 75.34$^{*}$ & 3,945 \\
+b0\_local50 & 0.579 & 0.144 & 15.13 & 13.63 & 4.78 & 10.74 & 75.34$^{*}$ & 4,950 \\
+\hline
+\end{tabular}
+\end{table*}

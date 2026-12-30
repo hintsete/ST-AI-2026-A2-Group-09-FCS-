@@ -1,0 +1,8 @@
+study_id: ausr_local_search_pilot
+output_root: outputs/ausr/local-search-pilot
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [b0_greedy, b0_ga20, b0_local10, b0_local30, b0_local50, b0_ga_optimized5]
+alphas: [0.1]
+partitions: [101]
+rounds: 100
