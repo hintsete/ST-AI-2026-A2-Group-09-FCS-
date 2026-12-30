@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "fcs"
 version = "0.1.0"
 description = "Capacity-aware federated client scheduling on FEMNIST and Shakespeare"
-readme = "README.md"
+readme = {text = "Federated client scheduling research and reproducible benchmark tools.", content-type = "text/plain"}
 requires-python = ">=3.10"
 dependencies = [
   "datasets>=2.19,<3",

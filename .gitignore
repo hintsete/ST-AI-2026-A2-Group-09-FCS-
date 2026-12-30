@@ -46,3 +46,10 @@ venv/
 /PAPER_REVISION_EVIDENCE_FOR_CHATGPT.md
 /docs/paper_evidence/current_study/
 /experimental-revision/*.md
+
+# Documentation stays on the local machine, including the repository README.
+*.[mM][dD]
+
+# Local input recovery and machine-specific evidence analysis.
+/data/experiment/processed/flhetbench/upload_variation.npz
+/scripts/summarize_uploaded_ablation_piece.py
