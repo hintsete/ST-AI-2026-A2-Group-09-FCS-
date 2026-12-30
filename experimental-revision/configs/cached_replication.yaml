@@ -1,0 +1,48 @@
+# Frozen preparation only. No data generation or genuine run authorised here.
+base_config: experimental-revision/configs/main.yaml
+base_config_sha256: c2e6a8f86007ced4244644eda1ed56180de62e36f1e2cdd657d5d52abce23376
+completed_pilot: outputs/coverage-information/abc-information-p29004-v1
+completed_pilot_config: experimental-revision/configs/coverage_pilot.yaml
+completed_audit: outputs/coverage-audits/abc-information-p29004-v1-audit-v3
+output_root: outputs/cached-replication/abc-baselines-p29005-v1
+partition_root: experimental-revision/data/cached-replication-p29005-v1
+protocol: docs/CACHED_REPLICATION_PROTOCOL.md
+master_seed: 20261224
+device: cpu
+epsilon: 1.0e-12
+timing_tolerance_seconds: 1.0e-9
+enumeration_cap: 10000
+progress_every: 25
+wall_seconds_per_run: 1800
+wall_seconds_total: 14400
+memory_mib_per_run: 4096
+historical_partition_hashes:
+  cifar10: 239889d4f96ff9249c0a4d934c5b134e3715c09706f3b17c55349a1fd046947e
+  femnist: c7e0ec09108a85519af05673279d2b5ef237b92d6f28c79f19d9dd581b4736d5
+excluded_partition_hashes:
+  cifar10: [239889d4f96ff9249c0a4d934c5b134e3715c09706f3b17c55349a1fd046947e, 076b1707a6ee88dcd559dd8e5cc578cf053eee25d06bdfa81ebffe1d060670ed, 5ca4477fde865899982a133582e9eef8c5c8efb561be675f9e312bdf5f20ee9b, 72775863bf0c35e166cf34552b822ca001af14b6e1180cad6cead9d5762ed915]
+  femnist: [c7e0ec09108a85519af05673279d2b5ef237b92d6f28c79f19d9dd581b4736d5, d83a9ece318c873877474bae6937387465af4c5a56782f3e7a041da4e6584f5a, 5bf6cd198d16445ddcd5318bc21ac96595d99072871e2ea69f03805a78300a31, a1871249d74c66005bfcec094823720de85257d91f5113d574a9eb105cc5f173]
+bee: {sources: 8, cycles: 6, onlookers: 8, abandonment: 3, scouts_per_cycle: 1, max_requests: 128}
+blocks:
+  - block: 1
+    partition: 29005
+    seeds:
+      traces: 358712661197328492
+      upload: 1596821666728237059
+      dropout_tiers: 6461569127586392803
+      dropout: 6446262649301414001
+      model: 5321548955434477923
+      shuffle: 2321678473065012942
+      probe: 4944417644299953799
+      policy: 3137722729833280140
+      reference: 2534899218162042104
+    partition_seeds: {cifar10: 4398133779486425060, femnist: 4304535824651772663}
+execution_order:
+  - [cifar10, abc_cached]
+  - [femnist, rbcsf]
+  - [cifar10, random]
+  - [femnist, fedcsga]
+  - [cifar10, fedcsga]
+  - [femnist, random]
+  - [cifar10, rbcsf]
+  - [femnist, abc_cached]
