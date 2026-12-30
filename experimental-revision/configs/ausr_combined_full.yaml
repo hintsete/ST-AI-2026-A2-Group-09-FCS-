@@ -1,0 +1,20 @@
+# Original main benchmark (880 runs) plus five Track 5 comparison arms (400 runs).
+study_id: ausr_combined_full
+output_root: outputs/ausr/combined-full
+tasks:
+  cifar10: {data: experimental-revision/data/cifar10, learning_rate: 0.1, expect_data: 943cd88a51ed}
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+clients: 300
+clients_per_round: 10
+rounds: 300
+methods: [random, fedcs, oort, powd, fedfair3, fedcsga, rbcsf, longfed, divfl, greedy, ga,
+          b0, ausr_combined, combined_median, b0_ga5, b0_local30]
+method_options:
+  ausr_combined: {upload_quantile: 0.75, ga_generations: 5}
+  combined_median: {upload_quantile: 0.50, ga_generations: 5}
+gradient_reports:
+  ausr_combined: {mode: cache, refresh_rounds: 5}
+  combined_median: {mode: cache, refresh_rounds: 5}
+monitor_upload_groups: true
+alphas: [0.1, 0.5]
+partitions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]

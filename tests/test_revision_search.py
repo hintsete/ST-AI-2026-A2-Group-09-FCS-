@@ -81,3 +81,6 @@ def test_repair_yield_is_reported_before_repair():
     _, new = problem_pair(2, 22)
     audit = genetic_search(new, SearchConfig(), seed=1, round_id=1).audit
     assert audit["usable_requests"] == audit["fitness_requests"] > audit["raw_feasible_requests"]
+    assert 0 < new.repair_count <= new.repair_removals
+    assert new.repair_count <= audit["fitness_requests"] - audit["raw_feasible_requests"]
+    assert 0 < new.objective_evaluations < audit["fitness_requests"]

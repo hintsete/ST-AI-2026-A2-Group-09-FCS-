@@ -1,0 +1,16 @@
+\begin{table*}[t]
+\centering
+\caption{Individual pilot (upload admission pilot). FEMNIST, partition 101, 100 rounds. $^{*}$Attempted report payload. Scheduler time is the round median.}
+\small
+\begin{tabular}{lrrrrrrrr}
+\hline
+Method & Norm. Jain & Raw Jain & Test (\%) & Miss (\%) & Accepted/round & Sched. ms & Report MB & Obj. evals \\
+\hline
+b0\_median & 0.597 & 0.139 & 23.09 & 13.12 & 5.62 & 48.08 & 75.34$^{*}$ & 25,049 \\
+b0\_p75 & 0.555 & 0.133 & 37.21 & 5.89 & 5.93 & 52.33 & 75.34$^{*}$ & 22,815 \\
+b0\_p75\_risk & 0.522 & 0.130 & 32.51 & 6.22 & 6.00 & 52.63 & 75.34$^{*}$ & 22,829 \\
+b0\_p90 & 0.480 & 0.118 & 43.71 & 1.71 & 6.13 & 49.01 & 75.34$^{*}$ & 22,333 \\
+b0\_risk & 0.602 & 0.137 & 25.07 & 14.88 & 5.59 & 52.32 & 75.34$^{*}$ & 25,472 \\
+\hline
+\end{tabular}
+\end{table*}

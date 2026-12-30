@@ -1,0 +1,16 @@
+\begin{table*}[t]
+\centering
+\caption{Smoke diagnostic (gradient reports smoke). FEMNIST, partition 101, 10 rounds. $^{*}$Attempted report payload. Scheduler time is the round median.}
+\small
+\begin{tabular}{lrrrrrrrr}
+\hline
+Method & Norm. Jain & Raw Jain & Test (\%) & Miss (\%) & Accepted/round & Sched. ms & Report MB & Obj. evals \\
+\hline
+b0\_cache3 & 0.467 & 0.064 & 5.61 & 30.30 & 5.10 & 51.84 & 3.36 & 2,926 \\
+b0\_cache5 & 0.612 & 0.073 & 5.82 & 22.00 & 5.90 & 29.36 & 2.14 & 2,779 \\
+b0\_full & 0.605 & 0.070 & 5.60 & 18.00 & 6.10 & 61.14 & 7.87 & 2,813 \\
+b0\_int8 & 0.622 & 0.073 & 5.86 & 28.00 & 5.80 & 70.72 & 1.97 & 2,808 \\
+b0\_topk & 0.616 & 0.067 & 4.97 & 24.00 & 6.00 & 62.86 & 1.18 & 2,751 \\
+\hline
+\end{tabular}
+\end{table*}

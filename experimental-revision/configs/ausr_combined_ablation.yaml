@@ -1,0 +1,20 @@
+study_id: ausr_combined_ablation
+output_root: outputs/ausr/combined-ablation
+tasks:
+  femnist: {data: experimental-revision/data/femnist, learning_rate: 0.1, expect_data: 4ce5974dcf74}
+methods: [ausr_combined, combined_no_cache, combined_median, combined_ga20, combined_archive]
+method_options:
+  ausr_combined: &combined {upload_quantile: 0.75, ga_generations: 5}
+  combined_no_cache: *combined
+  combined_median: {<<: *combined, upload_quantile: 0.50}
+  combined_ga20: {<<: *combined, ga_generations: 20}
+  combined_archive: {<<: *combined, memory: true}
+gradient_reports:
+  ausr_combined: &cache5 {mode: cache, refresh_rounds: 5}
+  combined_median: *cache5
+  combined_ga20: *cache5
+  combined_archive: *cache5
+monitor_upload_groups: true
+alphas: [0.1]
+partitions: [101, 102, 103]
+rounds: 100
