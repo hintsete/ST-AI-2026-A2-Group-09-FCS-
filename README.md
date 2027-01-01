@@ -77,6 +77,4 @@ Each piece contains **200 main runs**. To resume, attach the latest saved output
 For the reported greedy-only ablation, use `cached_greedy_both.ipynb` with `"1/3"`: **40 runs, ten per dataset/α condition**.
 
 
-## License
 
-See `LICENSE_NOTICE.txt`, `THIRD_PARTY_NOTICES.md` and `HISTORICAL_DATA_LICENSE_NOTES.md` in the frozen distribution. Code, dependencies, datasets and resource traces may have different terms; third-party redistribution rights remain unchanged.
