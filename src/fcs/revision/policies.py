@@ -396,6 +396,10 @@ class AcceptedQueuePolicy(GradientPolicy):
             max_iterations=1000, tolerance=1e-8, initial_step=100.0, backtracking_shrink=0.5,
             armijo_coefficient=1e-4, minimum_step=1e-14))
         served = np.minimum(requests, solution.predicted_service)
+        # Optional observational sink; no callback, RNG use, or solver changes.
+        if getattr(self, "_queue_audit_snapshot", None) is not None:
+            self._queue_audit_snapshot.update(reference=solution, reference_groups=groups,
+                                              reference_requests=requests)
         members = [self.position[k] for k in ids]
         arrivals[members] = served[members]
         return arrivals
@@ -403,6 +407,8 @@ class AcceptedQueuePolicy(GradientPolicy):
     def prepare_selection(self, round_id, candidates, reports, deadline, metadata_seconds):
         ids = tuple(sorted(candidates))
         self.arrivals = self.capacity_limited_arrivals(round_id, ids, candidates, deadline, metadata_seconds)
+        if getattr(self, "_queue_audit_snapshot", None) is not None:
+            self._queue_audit_snapshot["arrivals"] = self.arrivals
         at = [self.position[k] for k in ids]
         vectors = np.stack([reports[k] for k in ids]) if ids else np.zeros((0, 1))
         problem = GroupProblem(

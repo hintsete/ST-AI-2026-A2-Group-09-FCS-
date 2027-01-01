@@ -167,7 +167,7 @@ def build_block(study: Study, spec: Mapping[str, Any], data_spec, labels: np.nda
 
 
 def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Block | None = None,
-            progress=None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+            progress=None, observer=None, evaluate_test=True, policy_factory=None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     started = time.perf_counter()
     task = data.spec
     block = block or build_block(study, spec, task, data.labels)
@@ -176,7 +176,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                       learning_rate=float(study.tasks[spec["task"]]["learning_rate"]),
                       probe_examples=study.probe_examples, probe_seed=block.seeds["probe"],
                       model_seed=block.seeds["model"])
-    policy = create_policy(
+    policy = (policy_factory or create_policy)(
         spec["method"], tuple(clients.values()), keyed_seed(block.seeds["policy"], "policy"),
         clients_per_round=study.clients_per_round, request_rate=study.request_rate,
         coverage_weight=study.coverage_weight, reference_seed=block.seeds["reference"] % 2**32,
@@ -188,8 +188,12 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                             "reports", "reserve_exceeded_rounds"), 0)
     scheduler_seconds, rounds, tests = [], [], []
     initial = learner.evaluate(state, "val")
+    if observer is not None:
+        observer.start(study, spec, block, policy, initial_state=state)
 
     for round_id in range(1, study.rounds + 1):
+        if observer is not None:
+            observer.check_limits()
         now = (round_id - 1) * study.round_seconds
         status = {c: environment.current_status(c, now) for c in ids}
         online = tuple(c for c in ids if status[c] == "eligible")
@@ -231,6 +235,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         elif request.kind == "current_full_loss":
             reports = learner.losses(sorted(candidates), state)
 
+        if observer is not None:
+            observer.before_selection(policy)
         clock = time.perf_counter()
         decision = policy.prepare_selection(round_id, candidates, reports, deadline, metadata_seconds)
         elapsed = time.perf_counter() - clock
@@ -281,7 +287,7 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         totals["rounds_with_a_miss"] += misses > 0
         totals["reserve_exceeded_rounds"] += elapsed > deadline.scheduler_reserve_seconds
         validation = learner.evaluate(state, "val")
-        if round_id > study.rounds - study.test_last_rounds:
+        if evaluate_test and round_id > study.rounds - study.test_last_rounds:
             tests.append(learner.evaluate(state, "test"))
         evidence = decision.evidence
         similarity = policy.diagnostics() if hasattr(policy, "diagnostics") else {}
@@ -298,6 +304,12 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
                 "raw_feasible_requests", "usable_requests", "coverage", "queue_service", "queue_total")
                 if k in evidence},
         })
+        if observer is not None:
+            observer.round_end(
+                policy=policy, round_record=rounds[-1], online=online, candidates=candidates,
+                reports=reports, request=request, reporters=reporters,
+                metadata=metadata if request.client_ids else None, decision=decision,
+                outcomes=outcomes, trained=trained, metadata_seconds=metadata_seconds)
         if progress and round_id % 50 == 0:
             progress(f"    round {round_id}/{study.rounds}  val {validation['accuracy']:.3f}")
 
@@ -311,9 +323,9 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "acceptance_rate": totals["accepted"] / invited if invited else None,
         "rounds_with_a_miss_rate": totals["rounds_with_a_miss"] / totals["nonempty_rounds"]
         if totals["nonempty_rounds"] else None,
-        "initial_val": initial, "final_val": rounds[-1]["val"], "final_test": tests[-1],
-        "test_accuracy": float(np.mean([t["accuracy"] for t in tests])),
-        "test_loss": float(np.mean([t["loss"] for t in tests])),
+        "initial_val": initial, "final_val": rounds[-1]["val"], "final_test": tests[-1] if tests else None,
+        "test_accuracy": float(np.mean([t["accuracy"] for t in tests])) if tests else None,
+        "test_loss": float(np.mean([t["loss"] for t in tests])) if tests else None,
         "test_rounds_averaged": len(tests),
         "scheduler_seconds_total": float(np.sum(scheduler_seconds)),
         "scheduler_seconds_median": float(np.median(scheduler_seconds)),
@@ -334,6 +346,8 @@ def run_one(study: Study, spec: Mapping[str, Any], data: TaskData, *, block: Blo
         "host_seconds": time.perf_counter() - started, "device": str(data.device),
         "device_name": torch.cuda.get_device_name(data.device) if data.device.type == "cuda" else "cpu",
     }
+    if observer is not None:
+        observer.finish(summary)
     return summary, rounds
 
 

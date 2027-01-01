@@ -1,0 +1,60 @@
+# Frozen 2026-12-29 before preparing any fresh partitions or outcomes.
+base_config: experimental-revision/configs/main.yaml
+base_config_sha256: c2e6a8f86007ced4244644eda1ed56180de62e36f1e2cdd657d5d52abce23376
+historical_pilot: outputs/search-simplification/greedy-abc-p29001-v1
+output_root: outputs/search-replication/ga-abc-eight-p29002-29003-v1
+partition_root: experimental-revision/data/search-replication-p29002-29003-v1
+protocol: docs/BEE_REPLICATION_PROTOCOL.md
+master_seed: 20261224
+device: cpu
+epsilon: 1.0e-12
+timing_tolerance_seconds: 1.0e-9
+enumeration_cap: 10000
+progress_every: 301
+wall_seconds_per_run: 1200
+wall_seconds_total: 9600
+memory_mib_per_run: 4096
+historical_partition_hashes:
+  cifar10: 239889d4f96ff9249c0a4d934c5b134e3715c09706f3b17c55349a1fd046947e
+  femnist: c7e0ec09108a85519af05673279d2b5ef237b92d6f28c79f19d9dd581b4736d5
+bee:
+  sources: 8
+  cycles: 6
+  onlookers: 8
+  abandonment: 3
+  scouts_per_cycle: 1
+  max_requests: 128
+blocks:
+  - block: 1
+    partition: 29002
+    order: {cifar10: [ga, greedy_abc], femnist: [greedy_abc, ga]}
+    seeds:
+      traces: 1293045670879175774
+      upload: 6006761320378632252
+      dropout_tiers: 6430588891946296928
+      dropout: 4599873116378093115
+      model: 3009454335358852735
+      shuffle: 1670480713464065188
+      probe: 4115572426913106976
+      policy: 2488459932076483017
+      reference: 5446585699277298419
+    partition_seeds: {cifar10: 5057871369219043197, femnist: 7189914310431952189}
+  - block: 2
+    partition: 29003
+    order: {cifar10: [greedy_abc, ga], femnist: [ga, greedy_abc]}
+    seeds:
+      traces: 3193200632548454772
+      upload: 1142817966984014497
+      dropout_tiers: 4554240249144620624
+      dropout: 10842116496737924
+      model: 8287713550281383583
+      shuffle: 8140389243891448606
+      probe: 7130346060434025903
+      policy: 3133112070303977470
+      reference: 1781501065242113979
+    partition_seeds: {cifar10: 7076695039538748868, femnist: 2745934998417555107}
+seed_reservation:
+  date: '2026-12-29'
+  checked_artifact_files: 1111
+  recorded_partition_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 29001]
+  scope: Local experimental-revision/results and outputs manifest/identity/plan JSON; source/config/protocol text checked before reservation. Remote or unavailable artifacts were not checked.

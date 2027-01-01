@@ -1,0 +1,21 @@
+# Fixed engineering prototype, 2026-12-28. Prepare only; execution is manual.
+base_config: experimental-revision/configs/main.yaml
+base_config_sha256: c2e6a8f86007ced4244644eda1ed56180de62e36f1e2cdd657d5d52abce23376
+controls: outputs/queue-audit/queue-activity-dropout-p29001-v1
+output_root: outputs/search-simplification/greedy-abc-p29001-v1
+protocol: docs/BEE_SEARCH_PILOT_PROTOCOL.md
+device: cpu
+epsilon: 1.0e-12
+enumeration_cap: 10000
+# Parent QueueObserver progress is suppressed; SearchObserver prints every 25 rounds.
+progress_every: 301
+wall_seconds_per_run: 1200
+wall_seconds_total: 4800
+memory_mib_per_run: 4096
+bee:
+  sources: 8
+  cycles: 6
+  onlookers: 8
+  abandonment: 3
+  scouts_per_cycle: 1
+  max_requests: 128
